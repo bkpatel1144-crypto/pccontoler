@@ -1,0 +1,66 @@
+name: Mac apps
+
+# Builds and tests the Mac apps on GitHub's macOS machines, and keeps the zips as downloadable artifacts.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show tools
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Test the shared core against the Windows test vectors
+        working-directory: mac
+        run: swift test
+
+      - name: Build the apps (Apple silicon + Intel)
+        run: bash mac/build-mac.sh
+
+      - name: Check the apps start
+        run: |
+          "mac/.build/stage/OfficeSight Agent.app/Contents/MacOS/OfficeSight Agent" --version
+          "mac/.build/stage/OfficeSight Admin.app/Contents/MacOS/OfficeSight Admin" --version
+          lipo -info "mac/.build/stage/OfficeSight Admin.app/Contents/MacOS/OfficeSight Admin"
+          lipo -info "mac/.build/stage/OfficeSight Agent.app/Contents/MacOS/OfficeSight Agent"
+
+      - name: End-to-end test (Mac admin against the Mac agent in test mode)
+        timeout-minutes: 10
+        run: |
+          AGENT="mac/.build/stage/OfficeSight Agent.app/Contents/MacOS/OfficeSight Agent"
+          ADMIN="mac/.build/stage/OfficeSight Admin.app/Contents/MacOS/OfficeSight Admin"
+          DATA="$RUNNER_TEMP/os-test"
+          mkdir -p "$DATA"
+          "$AGENT" service --test --password Test-Pass-1234 --port 47910 --udp 47911 --data "$DATA" > "$DATA/service.log" 2>&1 &
+          SVC=$!
+          sleep 3
+          echo "--- without anyone signed in (no helper) ---"
+          "$ADMIN" --selftest 127.0.0.1 47910 47911 Test-Pass-1234
+          "$AGENT" helper --test --socket "$DATA/helper.sock" > "$DATA/helper.log" 2>&1 &
+          HLP=$!
+          sleep 5
+          echo "--- with the helper of the signed-in user ---"
+          set +e
+          "$ADMIN" --selftest 127.0.0.1 47910 47911 Test-Pass-1234 --helper
+          RESULT=$?
+          set -e
+          kill $HLP $SVC || true
+          echo "--- agent audit log ---"; cat "$DATA/audit.log" || true
+          echo "--- helper output ---"; cat "$DATA/helper.log" || true
+          exit $RESULT
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OfficeSight-Mac
+          path: dist-mac/*.zip
+          if-no-files-found: error

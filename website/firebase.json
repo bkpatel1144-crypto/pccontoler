@@ -1,0 +1,30 @@
+{
+  "hosting": {
+    "target": "officesight",
+    "public": "public",
+    "cleanUrls": true,
+    "trailingSlash": false,
+    "ignore": ["firebase.json", "**/.*"],
+    "headers": [
+      { "source": "**", "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" },
+        { "key": "Strict-Transport-Security", "value": "max-age=31536000" },
+        { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'" }
+      ]},
+      { "source": "**/*.@(css|png|svg|webmanifest)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] },
+      { "source": "**/*.html", "headers": [{ "key": "Cache-Control", "value": "public, max-age=300" }] },
+      { "source": "/downloads/**", "headers": [{ "key": "Cache-Control", "value": "public, max-age=3600" }] },
+      { "source": "/downloads/**.txt", "headers": [{ "key": "Content-Type", "value": "text/plain; charset=utf-8" }] }
+    ],
+    "redirects": [
+      { "source": "/index.html", "destination": "/", "type": 301 },
+      { "source": "/downloads", "destination": "/download", "type": 301 },
+      { "source": "/guide", "destination": "/setup", "type": 301 },
+      { "source": "/mac", "destination": "/download#mac", "type": 301 },
+      { "source": "/windows", "destination": "/download#windows", "type": 301 }
+    ]
+  }
+}

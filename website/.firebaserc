@@ -1,0 +1,4 @@
+{
+  "projects": { "default": "hotel-7ac9f" },
+  "targets": { "hotel-7ac9f": { "hosting": { "officesight": ["officesight"] } } }
+}

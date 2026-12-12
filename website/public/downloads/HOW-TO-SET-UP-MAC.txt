@@ -1,0 +1,105 @@
+OFFICESIGHT  -  SETUP GUIDE FOR MAC  (version 1.3.0)
+===================================================
+Full guide with pictures: https://officesight.web.app/setup#mac
+
+Two apps:
+  OfficeSight Admin  -> only on YOUR Mac (the owner / admin)
+  OfficeSight Agent  -> on EVERY EMPLOYEE MAC
+
+Works on macOS 13 Ventura or newer, Apple silicon and Intel.
+Windows PCs: download the Windows apps from https://officesight.web.app/download
+(a Mac admin can watch Windows PCs, and a Windows admin can watch Macs).
+All computers must be on the same office Wi-Fi / network.
+
+
+FIRST TIME YOU OPEN EITHER APP
+------------------------------
+The Mac apps are not notarized by Apple yet, so macOS says it can't check them.
+  1. Unzip the download and drag the app into your Applications folder.
+  2. Right-click (or Control-click) the app and choose "Open", then "Open" again.
+     On macOS 15 or newer: try to open it once, then go to
+     System Settings > Privacy & Security, scroll down and click "Open Anyway".
+You only need to do this once per Mac.
+
+
+STEP 1 - YOUR MAC (admin)
+-------------------------
+1. Open OfficeSight Admin.
+2. Create the OFFICE PASSWORD (at least 8 characters). Write it down. You need
+   the same password on every employee computer. Keep it secret.
+3. If macOS asks to find devices on your local network, click "Allow".
+4. Employee computers appear by themselves.
+   Optional: OfficeSight Admin > Settings > "Open OfficeSight Admin when I log in".
+
+
+STEP 2 - TELL YOUR EMPLOYEES
+----------------------------
+Before you install, tell employees in writing that company computers are monitored.
+OfficeSight is never hidden:
+ - its icon (an eye) is always in the menu bar
+ - a BLUE notice shows at the top of the screen while you watch it
+ - a RED notice shows while you control the mouse and keyboard
+ - it never records keystrokes or passwords
+
+
+STEP 3 - EACH EMPLOYEE MAC (once per Mac)
+-----------------------------------------
+You need the Mac's administrator password for this step.
+1. Unzip OfficeSight Agent, drag it to Applications and open it (see "First time" above).
+2. Type the SAME office password twice and click "Install".
+   macOS asks for the Mac's administrator password: type it.
+3. Allow the two permissions macOS asks for. The setup window has a button for each
+   and ticks them off when they're on:
+     Screen Recording  -> so you can see the screen
+     Accessibility     -> so you can use the mouse and keyboard
+   In System Settings > Privacy & Security, turn on "OfficeSight Agent" in both lists.
+4. If macOS asks whether OfficeSight Agent may use the Desktop folder, click "Allow"
+   (needed for sending and collecting files).
+Done. It starts by itself after every restart and every sign-in. If someone stops it,
+it starts again and you get an alert.
+
+A Mac only shares its screen while someone is signed in. At the login window the
+admin app shows "At the Mac login window".
+
+
+HOW TO USE
+----------
+Same as on Windows: live screens, View screen / Control, files, messages, reports,
+screenshot history, rules (apps, websites, USB drives, work hours), alerts, lock
+screen, restart / shut down / sign out, wake up, groups and the network map.
+ - Mac admin controlling a Windows PC: Command works as Ctrl (Command-C copies).
+ - Windows admin controlling a Mac: Ctrl works as Command (Ctrl+C copies).
+ - "Special keys" in the viewer sends shortcuts your own computer would catch.
+ - Files employees put in "Send to Admin" on their Desktop arrive in
+   Documents > OfficeSight > Received > <computer name> on the admin Mac.
+ - Blocked apps on a Mac: type the app name as shown in the Dock, like Safari,
+   WhatsApp or Chess (Windows names like chrome also match Google Chrome).
+
+
+IF SOMETHING DOES NOT WORK
+--------------------------
+Black screen or "Screen Recording isn't allowed":
+  System Settings > Privacy & Security > Screen Recording > turn on OfficeSight Agent.
+  After an update, turn it off and on again.
+Mouse and keyboard do nothing:
+  System Settings > Privacy & Security > Accessibility > turn on OfficeSight Agent.
+The Mac doesn't appear:
+  Same Wi-Fi? Turn off "Limit IP address tracking"/guest network isolation, or use
+  "Add Computer" with the Mac's IP address (System Settings > Wi-Fi > Details).
+"Wrong password":
+  Open OfficeSight Agent on that Mac > "Change password…".
+Wake up doesn't work:
+  System Settings > Energy (or Battery > Options) > "Wake for network access" on.
+Remove from a Mac:
+  Open OfficeSight Agent > type the office password > "Remove…".
+
+
+TECHNICAL NOTES (for IT)
+------------------------
+ - Network: TCP 47810, UDP 47811, local network only. Wake-on-LAN uses UDP 9.
+ - Encrypted with AES-256 + HMAC-SHA256, keyed from the office password.
+ - The agent runs as a system service (LaunchDaemon app.officesight.agent) plus a
+   helper in each signed-in session (LaunchAgent app.officesight.helper).
+ - Data on each Mac (readable only by administrators):
+   /Library/Application Support/OfficeSight/  activity/, shots/, audit.log
+ - Website blocking uses /etc/hosts; USB drives are ejected while blocked.

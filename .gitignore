@@ -1,0 +1,19 @@
+# Build output
+dist/*.exe
+test-build/
+dist-mac/
+mac/.build/
+mac/.swiftpm/
+*.zip
+!website/public/downloads/*.zip
+
+# Firebase local files
+website/.firebase/
+website/firebase-debug.log
+
+# Never commit keys or local settings
+*.key
+key
+*.pfx
+.env
+.claude/settings.local.json

@@ -1,0 +1,153 @@
+OFFICESIGHT  -  SETUP GUIDE FOR WINDOWS  (version 1.3.0)
+=======================================================
+Full guide with pictures: https://officesight.web.app/setup
+
+Two apps:
+  OfficeSightAdmin.exe  -> only on YOUR computer (the owner / admin)
+  OfficeSightAgent.exe  -> on EVERY EMPLOYEE COMPUTER
+
+Works on Windows 10 and 11 (Home or Pro). Nothing else to install.
+Macs: download the Mac apps from https://officesight.web.app/download
+(a Windows admin can watch Macs, and a Mac admin can watch Windows PCs).
+All computers must be on the same office Wi-Fi / network.
+
+Already using HCL Office Connect? Install the new version over it: your
+password, settings, rules and history move over automatically.
+
+
+STEP 1 - YOUR COMPUTER (admin)
+------------------------------
+1. Copy OfficeSightAdmin.exe to your PC (for example to the Desktop).
+2. Double-click it.
+3. The first time, it asks you to CREATE AN OFFICE PASSWORD (at least 8 characters).
+   Write it down. You need the same password on every employee computer.
+   Anyone who knows this password can see the computers, so keep it secret.
+4. Employee computers appear in it automatically.
+5. The app starts by itself every time your PC starts (it waits in the taskbar
+   corner, next to the clock). Closing the window keeps it running there, so
+   employee files and messages still arrive. To really exit: right-click the
+   icon > Exit. To stop it starting with Windows: gear icon > Start with Windows.
+
+
+STEP 2 - TELL YOUR EMPLOYEES
+----------------------------
+Before you install, tell employees in writing that company computers are
+monitored, and get their signature on your computer-use policy. The app is
+not hidden:
+ - a blue icon is always in the taskbar corner (system tray)
+ - a BLUE bar shows at the top of their screen while you watch it
+ - a RED bar shows while you control their mouse/keyboard
+ - it never records keystrokes or passwords
+Hidden monitoring can get you into legal trouble; this way you are protected.
+
+
+STEP 3 - EACH EMPLOYEE PC (once per PC)
+---------------------------------------
+You need the Windows administrator account of that PC for this step.
+
+1. Copy OfficeSightAgent.exe to the PC with a pen drive.
+2. Double-click it. Windows asks "Do you want to allow this app to make changes?"
+   -> click "Yes".
+3. One window opens. It tells the employee plainly what you can see.
+   Type the SAME office password -> "Install".
+4. It ticks off its steps (about 10 seconds) and says "This PC is set up". Done.
+   The PC shows up in your admin app within a minute.
+   (You can delete the copy on the pen drive / desktop. The real copy is in
+   C:\Program Files\OfficeSight.)
+
+Double-clicking it again later opens the same window, showing whether it is running,
+with "Change password", "Repair" (if it stopped) and "Remove". All need the office password.
+
+AFTER A RESTART OR SHUTDOWN the agent starts by itself before anyone signs in.
+Employees cannot close it: there is no Exit button, Task Manager can't end it,
+and Windows restarts it within seconds if it stops. Removing it or changing its
+password needs the OFFICE PASSWORD, even for someone with an administrator account.
+
+IMPORTANT: also make the employee's own Windows account a "Standard user", not an
+Administrator (Settings > Accounts > Other users > Change account type).
+
+
+HOW TO USE (admin app)
+----------------------
+ - LEFT SIDE: the computer tree.
+     All computers (online / total) > Windows PCs > Macs
+     Groups (your own, like Reception or Lab)
+     Without OfficeSight: phones, printers, routers and computers that still
+     need the app, found by "Scan network" at the bottom.
+   Click a heading to show only those computers; click a computer to jump to its
+   card; double-click to open its screen. The tree hides on narrow windows.
+ - Cards: every computer with a live picture, updated every 2 seconds while the
+   window is open. The label says "Working", "Away 12m", "Offline", "Signed out"
+   or "Wrong password". Offline computers stay listed ("Last seen ...").
+ - "View screen" (or double-click): see that screen full-size, live.
+ - "Take control": use their mouse and keyboard. The keyboard icon sends special
+   keys (Windows key, Alt+Tab, Task Manager... or Command+Tab etc. on a Mac).
+ - "..." (More) on a card:
+     Details                   -> system, model, processor, memory, disk, IP and
+                                  network address, battery, how long it has been on
+     Today's work report       -> first/last activity, working and idle time, apps, websites
+     Screenshot history        -> pictures saved every few minutes, go back several days
+     Send files / Browse files / Collect files now
+     Send message              -> a message pops up on their screen
+     Open a website...         -> opens a page in their browser
+     Lock screen / Unlock
+     Power                     -> restart / shut down (1-minute warning) / sign out
+     Wake up (Wake-on-LAN)     -> switches on a computer that is off
+     Put in a group...         -> Reception, Lab, ... (shown in the tree)
+ - "Everyone": message everyone, send files to everyone, lock or unlock all
+   screens, wake up all computers that are off.
+ - "Reports": every employee's day in one table. "Export for Excel" saves a CSV.
+ - "Rules": block apps, block websites (all browsers), block USB pen drives,
+   screenshot interval, and WORK HOURS: apply app and website blocks only on the
+   days and times you choose (for example Mon-Sat 09:00-18:00).
+ - Bell icon: ALERTS - a blocked app was opened, a USB drive was blocked, or
+   OfficeSight was stopped on a Mac. You also get a notification.
+ - EMPLOYEE MESSAGES YOU: they right-click the blue icon > "Message my administrator"
+   or "I need help". It pops up on your screen with "View screen" and "Reply".
+ - EMPLOYEE SENDS YOU A FILE: they put it in the "Send to Admin" folder on their
+   Desktop. Within about 30 seconds it arrives in
+   Documents\OfficeSight\Received\<computer name>.
+ - Activity log (clock icon): every view, control, lock and file transfer.
+
+
+IF SOMETHING DOES NOT WORK
+--------------------------
+Computer does not appear:
+  - Same Wi-Fi? Agent installed (blue icon in its taskbar corner)?
+  - Some routers block devices from seeing each other ("AP isolation" / "client
+    isolation"). Turn that off, or use "Add PC" with the computer's IP address
+    (on that PC: Settings > Network & internet > Wi-Fi > your network > IPv4 address).
+  - "Scan network" lists it under "Without OfficeSight" with "OfficeSight, not
+    connected" when the agent runs but uses a different office password.
+
+Card says "Wrong password":
+  - On that PC double-click OfficeSightAgent.exe > "Change password".
+
+Windows or antivirus warns ("Windows protected your PC" / "unknown publisher"):
+  - The app is new and not yet digitally signed. Click "More info" > "Run anyway".
+
+Wake up does nothing:
+  - Turn on Wake-on-LAN in the PC's BIOS/UEFI and network adapter settings. The
+    computer must have been online once with version 1.3 so its address is known.
+
+A blocked website still opens:
+  - Close the browser completely and open it again. Some antivirus apps undo
+    website blocking; allow OfficeSightAgent.exe.
+
+Remove from an employee PC:
+  - Double-click OfficeSightAgent.exe > "Remove" (needs the office password).
+
+
+TECHNICAL NOTES (for IT)
+------------------------
+ - Network: TCP 47810 (connection) and UDP 47811 (finding computers), local
+   network only; the installer adds a Windows Firewall rule for the local subnet.
+   Wake-on-LAN uses UDP 9. "Scan network" briefly tries ports 22, 80, 443, 445,
+   548, 3389, 47810 and 62078 on the local subnet (up to /22).
+ - Everything is encrypted (AES-256 + HMAC-SHA256), keyed from the office password.
+ - Agent runs as the Windows service "OfficeSight" (restarts automatically).
+ - Data kept on each employee PC (readable only by administrators):
+   C:\ProgramData\OfficeSight\  activity\ (60 days), shots\ (as set in Rules), audit.log
+ - Silent install for many PCs (run as administrator):
+     OfficeSightAgent.exe --install --password "YourOfficePassword" --quiet
+     OfficeSightAgent.exe --uninstall --password "YourOfficePassword" --quiet

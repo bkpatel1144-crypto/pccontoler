@@ -1,0 +1,806 @@
+// Builds the OfficeSight website into ./public: every page gets the same header and footer,
+// structured data, Open Graph tags, and the sitemap, robots.txt and llms.txt are generated.
+// Run: node build.mjs     (then: firebase deploy --only hosting:officesight)
+import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, copyFileSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const pub = join(here, "public");
+const SITE = "https://officesight.web.app";
+const VERSION = "1.3.0";
+const RELEASED = "2026-12-12";
+const CONTACT_EMAIL = process.env.CONTACT_EMAIL || "";   // shown on the contact page only when set
+
+// ---------- downloads (a file that isn't in public/downloads yet shows as "on its way") ----------
+const dl = (file) => {
+  const p = join(pub, "downloads", file);
+  if (!existsSync(p)) return null;
+  const mb = statSync(p).size / 1048576;
+  return { href: `/downloads/${file}`, size: mb < 1 ? `${Math.max(1, Math.round(mb * 1024))} KB` : `${mb.toFixed(1)} MB` };
+};
+const files = {
+  adminWin: dl(`OfficeSight-Admin-${VERSION}-Windows.zip`),
+  employeeWin: dl(`OfficeSight-Employee-${VERSION}-Windows.zip`),
+  adminMac: dl(`OfficeSight-Admin-${VERSION}-Mac.zip`),
+  employeeMac: dl(`OfficeSight-Employee-${VERSION}-Mac.zip`),
+};
+
+// ---------- icons (inline SVG, no icon font) ----------
+const svg = (d, extra = "") => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${extra}>${d}</svg>`;
+const I = {
+  eye: svg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+  mouse: svg('<path d="M5 3l14 7-6 2-2 6z"/><path d="M13 13l6 6"/>'),
+  files: svg('<path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5 12 16l2.5-2.5"/>'),
+  tree: svg('<rect x="3" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="10" width="7" height="5" rx="1.5"/><rect x="14" y="17" width="7" height="4" rx="1.5"/><path d="M6.5 8v4.5h7.5M6.5 12.5V19h7.5"/>'),
+  shield: svg('<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>'),
+  chart: svg('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
+  camera: svg('<rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/>'),
+  bell: svg('<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>'),
+  power: svg('<path d="M12 3v8"/><path d="M6.5 6.5a8 8 0 1 0 11 0"/>'),
+  chat: svg('<path d="M4 5h16v11H8l-4 4z"/><path d="M8 10h8M8 13h5"/>'),
+  lock: svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+  clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  usb: svg('<path d="M12 3v14"/><path d="M9 6l3-3 3 3"/><circle cx="12" cy="19" r="2"/><path d="M12 13l-4-2V9M12 11l4-2V7"/>'),
+  laptop: svg('<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2 19h20"/>'),
+  windows: svg('<path d="M3 5.5l7.5-1v7H3zM12 4.3L21 3v8.5h-9zM3 12.5h7.5v7L3 18.5zM12 12.5h9V21l-9-1.3z" fill="currentColor" stroke="none"/>'),
+  apple: svg('<path d="M16.4 12.6c0-2.4 2-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.8-.9-3-.8-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.5-1-2.5-3.7zM14.2 5.6c.6-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.1 1.8-1 2.9 1.1.1 2.2-.6 2.8-1.4z" fill="currentColor" stroke="none"/>'),
+  check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+  info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'),
+  download: svg('<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>'),
+  wake: svg('<path d="M12 3v3M5.6 5.6l2.1 2.1M3 12h3M18 12h3M16.3 7.7l2.1-2.1"/><circle cx="12" cy="14" r="4"/><path d="M8 21h8"/>'),
+  globe: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'),
+  menu: svg('<path d="M4 7h16M4 12h16M4 17h16"/>', ' width="22" height="22"'),
+};
+
+// ---------- shared chrome ----------
+const NAV = [
+  ["/features", "Features"],
+  ["/download", "Download"],
+  ["/setup", "Setup guide"],
+  ["/security", "Security"],
+  ["/faq", "FAQ"],
+];
+
+const header = (path) => `
+<a class="skip" href="#main">Skip to content</a>
+<div class="announce">New in ${VERSION}: OfficeSight now runs on Macs too, with a network map of every computer. <a href="/download">Get it free</a></div>
+<header class="header">
+  <div class="header-bar">
+    <a class="brand" href="/" aria-label="OfficeSight home"><img src="/icon-192.png" alt="" width="32" height="32">OfficeSight</a>
+    <nav class="nav" id="nav" aria-label="Main">
+      ${NAV.map(([href, text]) => `<a href="${href}"${path === href ? ' aria-current="page"' : ""}>${text}</a>`).join("\n      ")}
+    </nav>
+    <a class="btn btn-primary btn-small header-cta" href="/download">Download</a>
+    <button class="menu-btn" type="button" aria-controls="nav" aria-expanded="false" aria-label="Open menu">${I.menu}</button>
+  </div>
+</header>`;
+
+const footer = `
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="/"><img src="/icon-192.png" alt="" width="32" height="32">OfficeSight</a>
+        <p class="about">See, help and look after every office computer, Windows and Mac, from one app. Free, private to your office network, and open about what it shows.</p>
+      </div>
+      <div>
+        <h4>Product</h4>
+        <ul>
+          <li><a href="/features">Features</a></li>
+          <li><a href="/download">Download</a></li>
+          <li><a href="/features#windows-and-mac">Windows and Mac</a></li>
+          <li><a href="/changelog">What's new</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Get started</h4>
+        <ul>
+          <li><a href="/setup">Setup guide</a></li>
+          <li><a href="/setup#mac">Setting up a Mac</a></li>
+          <li><a href="/setup#employees">Telling your employees</a></li>
+          <li><a href="/faq">FAQ</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Trust</h4>
+        <ul>
+          <li><a href="/security">Security and privacy</a></li>
+          <li><a href="/privacy">Privacy policy</a></li>
+          <li><a href="/terms">Terms of use</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Help</h4>
+        <ul>
+          <li><a href="/contact">Contact</a></li>
+          <li><a href="/setup#troubleshooting">Troubleshooting</a></li>
+          <li><a href="/llms.txt">For AI assistants</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>© ${new Date(RELEASED).getFullYear()} OfficeSight. Version ${VERSION}.</span>
+      <span>Works on your office network. Nothing is sent to the cloud.</span>
+    </div>
+  </div>
+</footer>`;
+
+const script = `<script>
+(() => {
+  const b = document.querySelector('.menu-btn'), n = document.getElementById('nav');
+  if (b && n) b.addEventListener('click', () => { const o = n.classList.toggle('open'); b.setAttribute('aria-expanded', o); b.setAttribute('aria-label', o ? 'Close menu' : 'Open menu'); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && n && n.classList.contains('open')) { n.classList.remove('open'); b.setAttribute('aria-expanded', 'false'); b.focus(); } });
+  const els = document.querySelectorAll('.reveal, .showcase');
+  if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
+    els.forEach(el => io.observe(el));
+  } else els.forEach(el => el.classList.add('in'));
+  const mac = /Mac/.test(navigator.platform || navigator.userAgent);
+  document.querySelectorAll('[data-os-swap]').forEach(el => { if (mac) el.parentNode.prepend(el); });
+})();
+</script>`;
+
+function page({ path, title, description, body, schema = [], ogType = "website" }) {
+  const url = SITE + (path === "/" ? "/" : path);
+  const ld = [
+    { "@context": "https://schema.org", "@type": "Organization", name: "OfficeSight", url: SITE, logo: `${SITE}/icon-512.png` },
+    ...schema,
+  ];
+  if (path !== "/") {
+    ld.push({
+      "@context": "https://schema.org", "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Home", item: SITE + "/" },
+        { "@type": "ListItem", position: 2, name: title.split(" | ")[0], item: url },
+      ],
+    });
+  }
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<meta name="description" content="${description}">
+<link rel="canonical" href="${url}">
+<meta name="theme-color" content="#1a73e8">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="${ogType}">
+<meta property="og:site_name" content="OfficeSight">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${description}">
+<meta property="og:url" content="${url}">
+<meta property="og:image" content="${SITE}/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon-64.png" sizes="64x64" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="stylesheet" href="/assets/site.css?v=${VERSION}">
+${ld.map((o) => `<script type="application/ld+json">${JSON.stringify(o)}</script>`).join("\n")}
+</head>
+<body>
+${header(path)}
+<main id="main">
+${body}
+</main>
+${footer}
+${script}
+</body>
+</html>
+`;
+}
+
+// ---------- reusable blocks ----------
+const mockup = `
+<div class="showcase" aria-label="The OfficeSight admin app: a map of the office computers on the left and live screens on the right" role="img">
+  <div class="app-window">
+    <div class="app-titlebar"><span class="dots"><i></i><i></i><i></i></span><span>OfficeSight Admin</span></div>
+    <div class="app-body">
+      <div class="app-side" aria-hidden="true">
+        <div class="tree-row sel">All computers <span class="n">5/6</span></div>
+        <div class="tree-row l1">Windows PCs <span class="n">3/4</span></div>
+        <div class="tree-row l2"><span class="dot"></span>RECEPTION-1</div>
+        <div class="tree-row l2"><span class="dot away"></span>LAB-DESK</div>
+        <div class="tree-row l2"><span class="dot"></span>BILLING</div>
+        <div class="tree-row l2"><span class="dot off"></span>STORE-PC</div>
+        <div class="tree-row l1">Macs <span class="n">2/2</span></div>
+        <div class="tree-row l2"><span class="dot"></span>PARTNER-MACBOOK</div>
+        <div class="tree-row l2"><span class="dot"></span>REPORTS-IMAC</div>
+        <div class="tree-row">Groups</div>
+        <div class="tree-row l1">Front desk <span class="n">2</span></div>
+        <div class="tree-row l1">Lab <span class="n">2</span></div>
+        <div class="tree-row">Without OfficeSight <span class="n">7</span></div>
+      </div>
+      <div class="app-main" aria-hidden="true">
+        <div class="app-head"><div><strong>Office computers</strong><span>5 of 6 computers online</span></div><div class="app-tools"><i></i><i></i><i></i></div></div>
+        <div class="cards">
+          <div class="card-pc"><div class="screen"><span class="win" style="left:8%;top:10%;width:58%;height:66%"></span><span class="line" style="left:12%;top:30%;width:40%"></span><span class="line" style="left:12%;top:42%;width:30%"></span><span class="win" style="left:60%;top:24%;width:32%;height:46%"></span><span class="bar"></span></div><div class="pc-meta"><b>RECEPTION-1</b><span class="chip">Working</span></div><div class="pc-sub">Priya · Billing software</div></div>
+          <div class="card-pc"><div class="screen mac"><span class="bar"></span><span class="win" style="left:14%;top:16%;width:70%;height:64%"></span><span class="line" style="left:20%;top:36%;width:46%"></span><span class="line" style="left:20%;top:48%;width:34%"></span></div><div class="pc-meta"><b>PARTNER-MACBOOK</b><span class="chip">Working</span></div><div class="pc-sub">Mac · Numbers – Monthly report</div></div>
+          <div class="card-pc"><div class="screen"><span class="win" style="left:20%;top:14%;width:60%;height:62%"></span><span class="line" style="left:26%;top:34%;width:44%"></span><span class="bar"></span></div><div class="pc-meta"><b>LAB-DESK</b><span class="chip away">Away 14m</span></div><div class="pc-sub">Ravi · Lab results</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>`;
+
+const features = [
+  ["eye", "Live screens", "Every computer as a live picture, refreshed every couple of seconds. Open one to watch it full size, as smooth as your network allows."],
+  ["mouse", "Remote control", "Take over the mouse and keyboard to fix something or show someone how. A red notice tells the employee you're in control."],
+  ["files", "Send and collect files", "Drop a file onto a computer, browse its folders, or collect what employees put in their Send to Admin folder."],
+  ["tree", "Network map", "A tree of every Windows PC and Mac with OfficeSight, your own groups, and every other device on the network, phones and printers included."],
+  ["shield", "Rules that stick", "Block apps, websites and USB drives. Rules keep working when your app is closed and can apply only in work hours."],
+  ["chart", "Daily work reports", "Working and idle time, the first and last minute of the day, top apps and top websites, for each computer."],
+  ["camera", "Screenshot history", "A small screenshot every few minutes, kept as many days as you choose, so you can see how the day went."],
+  ["bell", "Alerts", "Know when someone opens a blocked app, plugs in a USB drive, or OfficeSight is stopped on a Mac."],
+  ["chat", "Messages and help requests", "Message one person or everyone. Employees can message you or ask for help from the OfficeSight icon."],
+  ["lock", "Lock screens", "Lock one screen or every screen with one click, for breaks, meetings or end of day. Work stays open underneath."],
+  ["wake", "Wake, restart, shut down", "Switch computers on over the network, restart them, shut them down or sign people out at the end of the day."],
+  ["laptop", "Windows and Mac", "Same features both ways. Watch Macs from a Windows PC, or the whole office from your MacBook."],
+];
+
+const featureTiles = (list) => list.map(([icon, title, text]) => `
+      <article class="tile reveal"><div class="icon">${I[icon]}</div><h3>${title}</h3><p>${text}</p></article>`).join("");
+
+const downloadButtons = () => `
+      <div class="ctas">
+        <a class="btn btn-primary" href="/download#windows">${I.windows}Download for Windows</a>
+        <a class="btn btn-tonal" href="/download#mac" data-os-swap>${I.apple}Download for Mac</a>
+      </div>`;
+
+const faqs = [
+  ["Is OfficeSight free?", "Yes. There is no subscription, no account and no limit on the number of computers."],
+  ["Does it work on Mac?", "Yes. Both apps run on Windows 10 and 11 and on macOS 13 Ventura or newer, on Apple silicon and Intel. A Windows admin can watch Macs and a Mac admin can watch Windows PCs."],
+  ["Do the computers need the internet?", "No. OfficeSight works on your office network (Wi-Fi or cable). Screens, files and reports go straight from each computer to the admin app and never through the internet or any cloud server."],
+  ["Will employees know?", "Yes, and they should. A small OfficeSight icon is always visible, a blue notice appears while you view a screen, and a red notice while you control it. You must tell employees in writing before you install it; the setup guide includes a short notice you can use."],
+  ["Does it record keystrokes or passwords?", "No. OfficeSight never logs keystrokes, never captures passwords and has no hidden mode."],
+  ["Can an employee turn it off?", "Not without the office password and an administrator account. On Windows it runs as a protected service. On a Mac, if it is stopped, it starts again and you get an alert."],
+  ["How many computers can I watch?", "As many as are on your network. Thumbnails only refresh while you are looking at them, so the app stays light on every computer."],
+  ["How heavy is it on the employee's computer?", "Very light. When nobody is watching it uses almost no processor time and a few megabytes of memory. It only captures the screen when you look at it."],
+  ["Is the connection secure?", "Yes. Everything between the apps is encrypted (AES-256) and signed (HMAC-SHA256) with a key made from your office password. Without the password nobody can see or control anything."],
+  ["Why does my Mac say the app is from an unidentified developer?", "The Mac apps are not yet notarized by Apple. The first time, right-click the app and choose Open, or allow it in System Settings → Privacy & Security. The setup guide shows each step."],
+];
+
+const faqHtml = (list) => `<div class="faq">${list.map(([q, a]) => `
+  <details><summary>${q}</summary><div><p>${a}</p></div></details>`).join("")}
+</div>`;
+
+const faqSchema = (list) => ({
+  "@context": "https://schema.org", "@type": "FAQPage",
+  mainEntity: list.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
+});
+
+const appSchema = {
+  "@context": "https://schema.org", "@type": "SoftwareApplication", name: "OfficeSight",
+  applicationCategory: "BusinessApplication", operatingSystem: "Windows 10, Windows 11, macOS 13 or later",
+  softwareVersion: VERSION, datePublished: RELEASED, url: SITE, downloadUrl: `${SITE}/download`, image: `${SITE}/icon-512.png`,
+  description: "Free office computer monitoring and remote desktop for Windows PCs and Macs on your own network: live screens, remote control, file transfer, rules, reports and a network map.",
+  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  featureList: features.map(([, t]) => t).join(", "),
+};
+
+const dlCard = (os, role, file, bullets, recommended) => {
+  const osIcon = os === "Windows" ? I.windows : I.apple;
+  const req = os === "Windows" ? "Windows 10 or 11" : "macOS 13 Ventura or newer · Apple silicon and Intel";
+  const btn = file
+    ? `<a class="btn ${recommended ? "btn-primary" : "btn-tonal"}" href="${file.href}" download>${I.download}Download ${role === "Admin" ? "admin app" : "employee app"} for ${os}</a>
+        <span class="meta">Version ${VERSION} · ZIP · ${file.size} · ${req}</span>`
+    : `<span class="btn btn-tonal" aria-disabled="true">${I.download}Being prepared</span>
+        <span class="meta">The ${os} ${role === "Admin" ? "admin" : "employee"} app for version ${VERSION} is on its way. ${req}.</span>`;
+  return `
+      <article class="dl-card${recommended ? " recommended" : ""}">
+        <span class="os">${osIcon}${os}</span>
+        <h3>${role === "Admin" ? "OfficeSight Admin" : "OfficeSight for employees"}</h3>
+        <ul>${bullets.map((b) => `<li>${b}</li>`).join("")}</ul>
+        ${btn}
+      </article>`;
+};
+
+// ---------- pages ----------
+const pages = [];
+
+pages.push({
+  path: "/", file: "index.html", priority: "1.0",
+  title: "OfficeSight – Monitor and Control Office Computers, Windows and Mac",
+  description: "Free employee computer monitoring for your office network. Live screens, remote control, file transfer, app and website rules, work reports and a map of every Windows PC and Mac.",
+  schema: [appSchema, faqSchema(faqs.slice(0, 6))],
+  body: `
+<section class="hero">
+  <div class="wrap">
+    <a class="pill" href="/features#windows-and-mac"><b>New</b> Macs and a network map, in version ${VERSION}</a>
+    <h1>Every office computer, <span class="gradient-text">in one view.</span></h1>
+    <p class="lead">See every screen live, take control to help, send files, and set rules that keep work on track. On Windows and Mac, over your own office network, for free.</p>
+    ${downloadButtons()}
+    <p class="cta-note">No account. No cloud. Install in about two minutes per computer.</p>
+    ${mockup}
+  </div>
+</section>
+
+<section class="band tight">
+  <div class="wrap grid grid-4" style="text-align:center">
+    <div><h3 style="margin:0">Windows + Mac</h3><p class="muted" style="margin:4px 0 0">Both directions</p></div>
+    <div><h3 style="margin:0">AES-256</h3><p class="muted" style="margin:4px 0 0">Encrypted end to end</p></div>
+    <div><h3 style="margin:0">0 cloud</h3><p class="muted" style="margin:4px 0 0">Stays on your network</p></div>
+    <div><h3 style="margin:0">Always visible</h3><p class="muted" style="margin:4px 0 0">Employees can see it</p></div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="section-head">
+      <span class="eyebrow">Everything you need</span>
+      <h2>Look after the whole office without leaving your desk.</h2>
+      <p class="lead">The tools IT teams use in big companies, made simple enough for a clinic, a shop or a small office.</p>
+    </div>
+    <div class="grid grid-3">${featureTiles(features.slice(0, 6))}
+    </div>
+    <p style="margin-top:28px"><a href="/features">See all features</a></p>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap split">
+    <div>
+      <span class="eyebrow">Network map</span>
+      <h2>Know exactly what is on your network.</h2>
+      <p class="lead">The sidebar lists every Windows PC and Mac running OfficeSight, groups you create like Reception or Lab, and every other device it finds: phones, printers, routers and computers that still need the app.</p>
+      <ul class="checks">
+        <li>${I.check}<span>Green, amber and grey dots show who is working, away or off.</span></li>
+        <li>${I.check}<span>Computers that are off stay on the list. Wake them up over the network.</span></li>
+        <li>${I.check}<span>Spot a computer without OfficeSight and send its user the download link.</span></li>
+      </ul>
+    </div>
+    <div class="tile big" aria-hidden="true">
+      <div class="tree-row sel">All computers <span class="n">5/6</span></div>
+      <div class="tree-row l1">Windows PCs <span class="n">3/4</span></div>
+      <div class="tree-row l2"><span class="dot"></span>RECEPTION-1</div>
+      <div class="tree-row l2"><span class="dot off"></span>STORE-PC</div>
+      <div class="tree-row l1">Macs <span class="n">2/2</span></div>
+      <div class="tree-row l2"><span class="dot"></span>PARTNER-MACBOOK</div>
+      <div class="tree-row">Without OfficeSight <span class="n">7</span></div>
+      <div class="tree-row l1">Android phone · 192.168.0.9</div>
+      <div class="tree-row l1">Printer · 192.168.0.40</div>
+      <div class="tree-row l1">Windows PC · 192.168.0.23</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="section-head center">
+      <span class="eyebrow">How it works</span>
+      <h2>Set up in three steps.</h2>
+    </div>
+    <div class="grid grid-3 steps">
+      <div class="step reveal"><h3>Install the admin app</h3><p class="muted">On your own computer, Windows or Mac. Create an office password.</p></div>
+      <div class="step reveal"><h3>Install the employee app</h3><p class="muted">On each office computer, type the same office password. It starts by itself after every restart.</p></div>
+      <div class="step reveal"><h3>Open the admin app</h3><p class="muted">Every computer appears on its own. Watch, help, send files and set rules.</p></div>
+    </div>
+    <p style="text-align:center;margin-top:32px"><a href="/setup">Read the full setup guide</a></p>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap split">
+    <div>
+      <span class="eyebrow">Open by design</span>
+      <h2>Monitoring your team can trust.</h2>
+      <p class="lead">OfficeSight is built for fair, open supervision of company computers, not for spying.</p>
+      <ul class="checks">
+        <li>${I.check}<span>The OfficeSight icon is always visible on every computer.</span></li>
+        <li>${I.check}<span>A blue notice shows while you view a screen, a red one while you control it.</span></li>
+        <li>${I.check}<span>No keystroke logging, no passwords, no hidden mode. Ever.</span></li>
+        <li>${I.check}<span>Encrypted with your office password. Nothing leaves your network.</span></li>
+      </ul>
+      <p style="margin-top:24px"><a href="/security">How OfficeSight protects your data</a></p>
+    </div>
+    <div class="notice">${I.info}<div><strong>Tell your employees first.</strong><p style="margin:6px 0 0">Many countries require it, and it builds trust. The setup guide has a short written notice you can hand out or put up.</p></div></div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="section-head"><span class="eyebrow">Questions</span><h2>Good to know</h2></div>
+    ${faqHtml(faqs.slice(0, 6))}
+    <p style="margin-top:24px"><a href="/faq">More answers</a></p>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap">
+    <div class="final">
+      <h2>Start with one computer today.</h2>
+      <p>Free for every computer in your office. Takes a couple of minutes.</p>
+      ${downloadButtons()}
+    </div>
+  </div>
+</section>`,
+});
+
+pages.push({
+  path: "/features", file: "features/index.html", priority: "0.9",
+  title: "Features: Live Screens, Remote Control, Rules and Reports | OfficeSight",
+  description: "Everything OfficeSight does on Windows and Mac: live screens, remote control, file transfer, network map, app, website and USB rules, work hours, reports, screenshot history, alerts and Wake-on-LAN.",
+  schema: [appSchema],
+  body: `
+<section class="page-hero hero">
+  <div class="wrap">
+    <span class="eyebrow">Features</span>
+    <h1>Everything you need to <span class="gradient-text">run the office.</span></h1>
+    <p class="lead">One admin app for every computer, with the same features on Windows and Mac.</p>
+    ${downloadButtons()}
+  </div>
+</section>
+<section>
+  <div class="wrap grid grid-3">${featureTiles(features)}
+  </div>
+</section>
+<section class="band" id="rules">
+  <div class="wrap split">
+    <div>
+      <span class="eyebrow">Rules</span>
+      <h2>Keep work time for work.</h2>
+      <p class="lead">Set the rules once. Every computer keeps them, even when the admin app is closed or the computer was off when you saved them.</p>
+      <ul class="checks">
+        <li>${I.check}<span><b>Block apps</b> such as games or chat. They close as soon as they open, and you get an alert.</span></li>
+        <li>${I.check}<span><b>Block websites</b> in every browser, with quick sets for social media, video and shopping.</span></li>
+        <li>${I.check}<span><b>Block USB drives</b> so patient or customer data can't be copied out. Phones still charge.</span></li>
+        <li>${I.check}<span><b>Work hours</b>: apply app and website blocks only on chosen days and times, so breaks stay free.</span></li>
+      </ul>
+    </div>
+    <div class="tile big"><div class="icon">${I.clock}</div><h3>Example</h3><p>Block YouTube and games Monday to Saturday from 09:00 to 18:00. Lunch break and evenings stay free. Night shifts like 22:00 to 06:00 work too.</p></div>
+  </div>
+</section>
+<section id="windows-and-mac">
+  <div class="wrap">
+    <div class="section-head"><span class="eyebrow">Windows and Mac</span><h2>Same features, both ways.</h2><p class="lead">Mix Windows PCs and Macs freely. The admin app on either system sees and controls both.</p></div>
+    <table class="compare">
+      <thead><tr><th>Feature</th><th>Windows</th><th>Mac</th></tr></thead>
+      <tbody>
+        <tr><td>Live screen and full-size viewer</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+        <tr><td>Remote mouse and keyboard</td><td class="yes">Yes</td><td class="yes">Yes, after the employee allows Accessibility</td></tr>
+        <tr><td>Send, browse and collect files</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+        <tr><td>Block apps, websites, USB drives, work hours</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+        <tr><td>Reports and screenshot history</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+        <tr><td>Messages, help requests, lock screen</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+        <tr><td>Restart, shut down, sign out, Wake-on-LAN</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+        <tr><td>Starts by itself after a restart</td><td class="yes">Yes, as a protected service</td><td class="yes">Yes, as a system service</td></tr>
+        <tr><td>Admin app</td><td class="yes">Windows 10 and 11</td><td class="yes">macOS 13 or newer</td></tr>
+      </tbody>
+    </table>
+    <p class="muted" style="margin-top:16px">On a Mac, the screen is shared only after the employee allows Screen Recording in System Settings, as macOS requires. The setup window walks them through it.</p>
+  </div>
+</section>
+<section class="band" id="light">
+  <div class="wrap split">
+    <div>
+      <span class="eyebrow">Light on every computer</span>
+      <h2>Built to stay out of the way.</h2>
+      <p class="lead">The employee app only captures the screen while you are looking at it. When nobody watches, it uses almost no processor time and a few megabytes of memory.</p>
+    </div>
+    <ul class="checks">
+      <li>${I.check}<span>Thumbnails refresh only while they are on your screen.</span></li>
+      <li>${I.check}<span>Unchanged screens are not sent again.</span></li>
+      <li>${I.check}<span>Small downloads, no extra software to install.</span></li>
+    </ul>
+  </div>
+</section>`,
+});
+
+pages.push({
+  path: "/download", file: "download/index.html", priority: "0.9",
+  title: "Download OfficeSight for Windows and Mac (Free)",
+  description: `Download OfficeSight ${VERSION}: the admin app and the employee app for Windows 10, Windows 11 and macOS 13 or newer. Free, no account needed.`,
+  schema: [appSchema],
+  body: `
+<section class="page-hero hero">
+  <div class="wrap">
+    <span class="eyebrow">Download</span>
+    <h1>Get <span class="gradient-text">OfficeSight ${VERSION}</span></h1>
+    <p class="lead">Two apps: the <b>admin app</b> for you, and the <b>employee app</b> for every office computer. Use the same office password on all of them.</p>
+  </div>
+</section>
+<section style="padding-top:24px" id="windows">
+  <div class="wrap">
+    <h2>Windows</h2>
+    <div class="grid grid-2">
+      ${dlCard("Windows", "Admin", files.adminWin, ["For your own computer", "See every screen, control, send files, set rules", "Starts with Windows if you like"], true)}
+      ${dlCard("Windows", "Employee", files.employeeWin, ["For each office computer", "Runs as a protected service, starts after every restart", "Always shows its icon and notices"], false)}
+    </div>
+  </div>
+</section>
+<section id="mac" class="band">
+  <div class="wrap">
+    <h2>Mac</h2>
+    <div class="grid grid-2">
+      ${dlCard("Mac", "Admin", files.adminMac, ["For your MacBook or iMac", "Same features as the Windows admin", "Sees Windows PCs and Macs"], true)}
+      ${dlCard("Mac", "Employee", files.employeeMac, ["For each office Mac", "Starts by itself, comes back if stopped", "Asks for Screen Recording and Accessibility once"], false)}
+    </div>
+    <div class="notice warn" style="margin-top:24px">${I.info}<div><strong>First time opening on a Mac</strong><p style="margin:6px 0 0">The Mac apps are not notarized by Apple yet. Right-click the app and choose <b>Open</b>, then <b>Open</b> again. Or go to System Settings → Privacy &amp; Security and click <b>Open Anyway</b>.</p></div></div>
+  </div>
+</section>
+<section>
+  <div class="wrap split">
+    <div>
+      <h2>Before you install</h2>
+      <ul class="checks">
+        <li>${I.check}<span>All computers on the same office network (Wi-Fi or cable).</span></li>
+        <li>${I.check}<span>An administrator account on each computer, to install.</span></li>
+        <li>${I.check}<span>Your employees told in writing that their work computers are monitored.</span></li>
+      </ul>
+      <p style="margin-top:24px"><a class="btn btn-tonal" href="/setup">Open the setup guide</a></p>
+    </div>
+    <div class="tile big"><h3>Checking your download</h3><p>Each ZIP contains the app and a “HOW TO SET UP” text file. Your browser or antivirus may ask before opening a new app; choose Keep or Run anyway only for files downloaded from this site.</p></div>
+  </div>
+</section>`,
+});
+
+pages.push({
+  path: "/setup", file: "setup/index.html", priority: "0.8",
+  title: "Setup Guide: Install OfficeSight on Windows and Mac | OfficeSight",
+  description: "Step-by-step guide to install the OfficeSight admin and employee apps on Windows and Mac, allow Mac permissions, tell employees, and fix common problems.",
+  schema: [{
+    "@context": "https://schema.org", "@type": "HowTo", name: "Set up OfficeSight in an office",
+    step: [
+      { "@type": "HowToStep", name: "Install the admin app", text: "Download the admin app for Windows or Mac, open it and create an office password." },
+      { "@type": "HowToStep", name: "Tell your employees", text: "Give employees a written notice that their work computers are monitored and what you can see." },
+      { "@type": "HowToStep", name: "Install the employee app", text: "On each office computer, open the employee app, type the office password and click Install." },
+      { "@type": "HowToStep", name: "On Macs, allow two permissions", text: "Allow Screen Recording and Accessibility for OfficeSight Agent in System Settings." },
+      { "@type": "HowToStep", name: "Open the admin app", text: "Computers appear on their own within a few seconds." },
+    ],
+  }],
+  body: `
+<section class="page-hero">
+  <div class="wrap doc">
+    <span class="eyebrow">Setup guide</span>
+    <h1>Set up OfficeSight</h1>
+    <p class="lead">About two minutes per computer. You need an administrator account on each computer and the same office network for all of them.</p>
+    <nav class="toc" aria-label="On this page"><a href="#admin">1. Admin app</a><a href="#employees">2. Tell employees</a><a href="#windows">3. Windows computers</a><a href="#mac">4. Macs</a><a href="#use">5. Daily use</a><a href="#troubleshooting">Troubleshooting</a><a href="#uninstall">Uninstall</a></nav>
+  </div>
+</section>
+<section style="padding-top:16px">
+  <div class="wrap doc">
+    <h2 id="admin">1. Install the admin app on your computer</h2>
+    <ol>
+      <li><a href="/download">Download</a> the admin app for your system and unzip it.</li>
+      <li><b>Windows:</b> open <code>OfficeSightAdmin.exe</code>. <b>Mac:</b> drag <b>OfficeSight Admin</b> to Applications, right-click it and choose Open.</li>
+      <li>Create the <b>office password</b>. Use at least 8 characters and keep it secret: anyone with it can see the computers.</li>
+      <li>If Windows asks about network access, allow <b>Private networks</b>. On a Mac, allow <b>Local Network</b> access.</li>
+    </ol>
+
+    <h2 id="employees">2. Tell your employees</h2>
+    <p>Before installing, tell everyone in writing. You can use this notice:</p>
+    <div class="notice"><div><p style="margin:0"><i>“Company computers are monitored with OfficeSight to support work, security and data protection. The administrator can see your screen live, take control to help, send and receive files, see which apps and websites are used and how long the computer is in use, and keep small screenshots for a few days. A blue notice shows while your screen is viewed and a red notice while it is controlled. OfficeSight does not record keystrokes or passwords. Please keep personal activities off company computers.”</i></p></div></div>
+
+    <h2 id="windows">3. Install on each Windows computer</h2>
+    <ol>
+      <li>Copy <code>OfficeSightAgent.exe</code> to the computer (USB drive, shared folder or download).</li>
+      <li>Open it and click <b>Yes</b> when Windows asks for permission.</li>
+      <li>Type the office password and click <b>Install</b>. Done: it starts by itself after every restart and the employee can't close it without the office password.</li>
+    </ol>
+
+    <h2 id="mac">4. Install on each Mac</h2>
+    <ol>
+      <li><a href="/download#mac">Download</a> the employee app for Mac, unzip it and drag <b>OfficeSight Agent</b> to Applications.</li>
+      <li>Right-click it, choose <b>Open</b>, then <b>Open</b> again (needed once, because the app isn't notarized by Apple yet).</li>
+      <li>Type the office password and click <b>Install</b>. Type the Mac's administrator password when asked.</li>
+      <li>In the checklist, click <b>Open Screen Recording settings</b> and turn on <b>OfficeSight Agent</b>. Do the same for <b>Accessibility</b> (needed for remote control).</li>
+      <li>If macOS asks whether OfficeSight Agent may access the Desktop folder, click <b>Allow</b> (needed for sending and collecting files).</li>
+    </ol>
+    <p class="muted">A Mac only shares its screen while someone is signed in. At the login window it shows as “At the Mac login window”.</p>
+
+    <h2 id="use">5. Daily use</h2>
+    <ul>
+      <li><b>View screen</b> opens a large live view; <b>Control</b> lets you use the mouse and keyboard.</li>
+      <li>Right-click a computer (or use its <b>…</b> button) for files, messages, details, websites, lock, restart, wake-up and groups.</li>
+      <li><b>Everyone</b> sends a message, locks or unlocks every screen, or wakes up computers that are off.</li>
+      <li><b>Rules</b> blocks apps, websites and USB drives, optionally only in work hours.</li>
+      <li><b>Scan network</b> in the sidebar lists every device on the network, including computers without OfficeSight.</li>
+      <li>Employees put files in the <b>Send to Admin</b> folder on their Desktop; they arrive in your Documents → OfficeSight → Received folder.</li>
+    </ul>
+
+    <h2 id="troubleshooting">Troubleshooting</h2>
+    <h3>A computer doesn't appear</h3>
+    <ul>
+      <li>Check both are on the same network. Guest Wi-Fi often keeps devices apart.</li>
+      <li>Click <b>Add PC</b> and type the computer's IP address.</li>
+      <li>Allow the app through the firewall: OfficeSight uses TCP port 47810 and UDP port 47811.</li>
+    </ul>
+    <h3>“Wrong password”</h3>
+    <p>That computer was set up with a different office password. Open the employee app on it and choose <b>Change password</b>.</p>
+    <h3>A Mac shows a black or empty screen</h3>
+    <p>Screen Recording isn't allowed yet. On the Mac open System Settings → Privacy &amp; Security → Screen Recording and turn on OfficeSight Agent. After an update you may need to turn it off and on again.</p>
+    <h3>Remote control doesn't move the mouse on a Mac</h3>
+    <p>Allow OfficeSight Agent in System Settings → Privacy &amp; Security → Accessibility.</p>
+    <h3>Wake up doesn't work</h3>
+    <p>Wake-on-LAN must be on in the computer (BIOS or Energy settings on Windows, “Wake for network access” on a Mac) and the computer must have been online once since installing version 1.3, so OfficeSight knows its network address.</p>
+
+    <h2 id="uninstall">Uninstall</h2>
+    <p>Open the employee app on the computer, choose <b>Uninstall</b> and type the office password. On Windows you can also use Settings → Apps. The admin app can simply be deleted.</p>
+  </div>
+</section>`,
+});
+
+pages.push({
+  path: "/security", file: "security/index.html", priority: "0.7",
+  title: "Security and Privacy: How OfficeSight Protects Your Office | OfficeSight",
+  description: "How OfficeSight keeps screens and files private: AES-256 encryption with your office password, no cloud, visible notices for employees, no keylogging and data that stays on your computers.",
+  body: `
+<section class="page-hero hero">
+  <div class="wrap">
+    <span class="eyebrow">Security and privacy</span>
+    <h1>Your office data <span class="gradient-text">stays in your office.</span></h1>
+    <p class="lead">OfficeSight has no servers and no accounts. The apps talk directly to each other on your network, encrypted with a key only your office password can make.</p>
+  </div>
+</section>
+<section>
+  <div class="wrap grid grid-2">
+    <article class="tile big"><div class="icon">${I.lock}</div><h3>Encrypted end to end</h3><p>Every screen, file and command is encrypted with AES-256 and signed with HMAC-SHA256. Each connection uses fresh keys made from your office password (PBKDF2, 200,000 rounds) and random numbers from both sides, so recorded traffic is useless and messages can't be changed or replayed.</p></article>
+    <article class="tile big"><div class="icon">${I.globe}</div><h3>No cloud, no accounts</h3><p>Nothing is uploaded anywhere. Reports and screenshots stay on each computer until the admin app asks for them. This website only offers the downloads; it never sees your data.</p></article>
+    <article class="tile big"><div class="icon">${I.eye}</div><h3>Visible to employees</h3><p>The OfficeSight icon is always shown. A blue notice appears while a screen is viewed and a red notice while it is controlled. Employees can message you or ask for help from the icon.</p></article>
+    <article class="tile big"><div class="icon">${I.shield}</div><h3>Hard to switch off, easy to remove</h3><p>The employee app runs as a system service and needs the office password and an administrator account to remove. Every admin action is written to a log on the employee's computer.</p></article>
+  </div>
+</section>
+<section class="band">
+  <div class="wrap split">
+    <div>
+      <h2>What OfficeSight never does</h2>
+      <ul class="checks">
+        <li>${I.check}<span>Never records keystrokes or passwords.</span></li>
+        <li>${I.check}<span>Never runs hidden or pretends to be something else.</span></li>
+        <li>${I.check}<span>Never uses the camera or microphone.</span></li>
+        <li>${I.check}<span>Never sends anything outside your network.</span></li>
+      </ul>
+    </div>
+    <div>
+      <h2>Your responsibilities</h2>
+      <p class="lead">Monitoring is allowed in many places only when employees are told and the purpose is fair. Tell your team in writing, monitor company computers only, keep the office password safe, and keep screenshots no longer than you need. If you are unsure, ask a local legal adviser.</p>
+    </div>
+  </div>
+</section>`,
+});
+
+pages.push({
+  path: "/faq", file: "faq/index.html", priority: "0.7",
+  title: "OfficeSight FAQ: Monitoring, Mac Support, Security and Setup",
+  description: "Answers about OfficeSight: price, Mac support, internet needs, employee notices, keystrokes, security, performance and the first launch on a Mac.",
+  schema: [faqSchema(faqs)],
+  body: `
+<section class="page-hero">
+  <div class="wrap">
+    <span class="eyebrow">FAQ</span>
+    <h1>Questions and answers</h1>
+    <p class="lead">Can't find your answer? See the <a href="/setup#troubleshooting">troubleshooting guide</a>.</p>
+  </div>
+</section>
+<section style="padding-top:16px"><div class="wrap">${faqHtml(faqs)}</div></section>`,
+});
+
+pages.push({
+  path: "/changelog", file: "changelog/index.html", priority: "0.5",
+  title: "What's New in OfficeSight | Release Notes",
+  description: `Release notes for OfficeSight. Version ${VERSION} adds the Mac apps, a network map, PC details, alerts, work hours and Wake-on-LAN.`,
+  body: `
+<section class="page-hero">
+  <div class="wrap doc">
+    <span class="eyebrow">Release notes</span>
+    <h1>What's new</h1>
+    <h2>Version ${VERSION} <span class="muted" style="font-size:18px;font-weight:400">· ${RELEASED}</span></h2>
+    <ul>
+      <li>Mac apps: the employee app and the admin app for macOS 13 or newer, with the same features as Windows.</li>
+      <li>Network map: a tree of Windows PCs, Macs, your groups and every other device on the network.</li>
+      <li>Groups for computers, like Reception or Lab.</li>
+      <li>PC details: system, model, processor, memory, disk, addresses, battery and uptime.</li>
+      <li>Alerts for blocked apps, USB drives and stopped Mac agents.</li>
+      <li>Work hours for app and website blocks.</li>
+      <li>Wake-on-LAN for computers that are off, and “Open a website” on an employee's computer.</li>
+      <li>New name: HCL Office Connect is now OfficeSight. Existing installs move over automatically.</li>
+    </ul>
+    <h2>Version 1.2.0</h2>
+    <ul><li>New look in light and dark, one-window setup, lighter on every computer.</li></ul>
+  </div>
+</section>`,
+});
+
+pages.push({
+  path: "/privacy", file: "privacy/index.html", priority: "0.3",
+  title: "Privacy Policy | OfficeSight",
+  description: "The OfficeSight privacy policy: what the apps store, where it stays, and what this website collects.",
+  body: `
+<section class="page-hero">
+  <div class="wrap doc">
+    <span class="eyebrow">Legal</span>
+    <h1>Privacy policy</h1>
+    <p class="muted">Last updated ${RELEASED}</p>
+    <h2>The apps</h2>
+    <p>OfficeSight runs entirely on the computers of the organisation that installs it. The organisation decides who is monitored and is responsible for informing employees and for following local law. The makers of OfficeSight receive no screens, files, reports, screenshots, names or other data from the apps.</p>
+    <p>The employee app stores, on the employee's computer: a minute-by-minute activity log (app name, window title, working or idle), small screenshots at the interval the admin sets, kept for the days the admin sets, the office rules, and a log of admin actions. The admin app stores, on the admin's computer: the list of known computers, the rules, its activity log and files received from employees.</p>
+    <p>The apps do not record keystrokes or passwords and do not use cameras or microphones.</p>
+    <h2>This website</h2>
+    <p>This website is static. It sets no cookies and has no analytics, ads or tracking. Our hosting provider (Google Firebase Hosting) processes standard request data such as IP addresses to deliver pages and protect the service.</p>
+    <h2>Questions</h2>
+    <p>See the <a href="/contact">contact page</a>.</p>
+  </div>
+</section>`,
+});
+
+pages.push({
+  path: "/terms", file: "terms/index.html", priority: "0.3",
+  title: "Terms of Use | OfficeSight",
+  description: "Terms for downloading and using OfficeSight, including lawful and transparent use only.",
+  body: `
+<section class="page-hero">
+  <div class="wrap doc">
+    <span class="eyebrow">Legal</span>
+    <h1>Terms of use</h1>
+    <p class="muted">Last updated ${RELEASED}</p>
+    <h2>Use it openly and lawfully</h2>
+    <p>You may use OfficeSight only on computers that you or your organisation own or manage, only after informing the people who use them, and only in line with the law where you operate. Do not use it to monitor people without their knowledge, on personal devices, or for any unlawful purpose.</p>
+    <h2>No warranty</h2>
+    <p>OfficeSight is provided free of charge, “as is”, without warranty of any kind. To the extent the law allows, the makers are not liable for any damages arising from its use. Keep backups of important data.</p>
+    <h2>Your office password</h2>
+    <p>Anyone who knows your office password can view and control the computers. Keep it secret and change it if you think someone else knows it.</p>
+  </div>
+</section>`,
+});
+
+pages.push({
+  path: "/contact", file: "contact/index.html", priority: "0.4",
+  title: "Contact OfficeSight | Help and Support",
+  description: "How to get help with OfficeSight: setup guide, troubleshooting, FAQ and contact details.",
+  body: `
+<section class="page-hero">
+  <div class="wrap doc">
+    <span class="eyebrow">Contact</span>
+    <h1>Get help</h1>
+    <p class="lead">Most questions are answered in a minute by the guides below.</p>
+    <div class="grid grid-2" style="margin-top:24px">
+      <a class="tile" href="/setup" style="text-decoration:none;color:inherit"><div class="icon">${I.files}</div><h3>Setup guide</h3><p>Installing on Windows and Mac, permissions and daily use.</p></a>
+      <a class="tile" href="/setup#troubleshooting" style="text-decoration:none;color:inherit"><div class="icon">${I.info}</div><h3>Troubleshooting</h3><p>Computers not showing, wrong password, Mac permissions.</p></a>
+    </div>
+    ${CONTACT_EMAIL ? `<h2>Email us</h2><p>Write to <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>. Please don't send screenshots that show patient or customer data.</p>` : `<h2>Still stuck?</h2><p>Ask the person who set up OfficeSight in your office. They can see every computer's status and logs in the admin app.</p>`}
+  </div>
+</section>`,
+});
+
+// ---------- 404 ----------
+const notFound = page({
+  path: "/404", title: "Page not found | OfficeSight", description: "This page doesn't exist.",
+  body: `<section class="page-hero"><div class="wrap doc"><h1>Page not found</h1><p class="lead">The page you're looking for isn't here.</p><div class="ctas"><a class="btn btn-primary" href="/">Go to the home page</a><a class="btn btn-tonal" href="/download">Downloads</a></div></div></section>`,
+});
+
+// ---------- write ----------
+mkdirSync(join(pub, "assets"), { recursive: true });
+copyFileSync(join(here, "src", "site.css"), join(pub, "assets", "site.css"));
+for (const p of pages) {
+  const out = join(pub, p.file);
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, page(p));
+}
+writeFileSync(join(pub, "404.html"), notFound.replace('<link rel="canonical" href="https://officesight.web.app/404">', '<meta name="robots" content="noindex">'));
+
+writeFileSync(join(pub, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${pages.map((p) => `  <url><loc>${SITE}${p.path === "/" ? "/" : p.path}</loc><lastmod>${RELEASED}</lastmod><priority>${p.priority}</priority></url>`).join("\n")}
+</urlset>
+`);
+writeFileSync(join(pub, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
+writeFileSync(join(pub, "site.webmanifest"), JSON.stringify({
+  name: "OfficeSight", short_name: "OfficeSight", start_url: "/", display: "standalone", background_color: "#f8fafd", theme_color: "#1a73e8",
+  icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png" }],
+}, null, 2));
+writeFileSync(join(pub, "llms.txt"), `# OfficeSight
+
+> Free office computer monitoring and remote desktop for Windows PCs and Macs on the organisation's own network. Version ${VERSION}.
+
+OfficeSight has two apps. The admin app (Windows 10/11 or macOS 13+) shows every office computer: live screens, remote mouse and keyboard control, two-way file transfer, a network map of Windows PCs, Macs, groups and other devices, rules for apps, websites and USB drives (optionally only in work hours), daily work reports, screenshot history, alerts, messages and help requests, lock screen, restart, shut down, sign out and Wake-on-LAN. The employee app runs on each computer as a system service, starts after every restart and always shows its icon; a blue notice appears while a screen is viewed and a red notice while it is controlled. It never records keystrokes or passwords.
+
+Everything is encrypted (AES-256-CBC + HMAC-SHA256, key from the office password via PBKDF2-SHA256, 200,000 rounds) and stays on the local network; there are no accounts or cloud servers. Employees must be told in writing before it is installed.
+
+## Pages
+${pages.map((p) => `- [${p.title.split(" | ")[0]}](${SITE}${p.path === "/" ? "/" : p.path}): ${p.description}`).join("\n")}
+`);
+console.log(`Built ${pages.length} pages into ${pub}`);
+console.log("Downloads:", Object.fromEntries(Object.entries(files).map(([k, v]) => [k, v ? v.size : "missing"])));
