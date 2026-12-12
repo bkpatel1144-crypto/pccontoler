@@ -1,13 +1,13 @@
 OFFICESIGHT  -  SETUP GUIDE FOR MAC  (version 1.3.0)
 ===================================================
-Full guide with pictures: https://officesight.web.app/setup#mac
+Full guide with pictures: https://officesight-app.web.app/setup#mac
 
 Two apps:
   OfficeSight Admin  -> only on YOUR Mac (the owner / admin)
   OfficeSight Agent  -> on EVERY EMPLOYEE MAC
 
 Works on macOS 13 Ventura or newer, Apple silicon and Intel.
-Windows PCs: download the Windows apps from https://officesight.web.app/download
+Windows PCs: download the Windows apps from https://officesight-app.web.app/download
 (a Mac admin can watch Windows PCs, and a Windows admin can watch Macs).
 All computers must be on the same office Wi-Fi / network.
 

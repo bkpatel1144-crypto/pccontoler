@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://officesight.web.app/sitemap.xml
+Sitemap: https://officesight-app.web.app/sitemap.xml

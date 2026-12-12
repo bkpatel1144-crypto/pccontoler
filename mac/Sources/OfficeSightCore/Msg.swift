@@ -8,7 +8,7 @@ public enum Const {
     public static let maxFrame = 32 * 1024 * 1024
     public static let maxHandshakeFrame = 64 * 1024
     public static let chunkSize = 1024 * 1024
-    public static let website = "https://officesight.web.app"
+    public static let website = "https://officesight-app.web.app"
     public static let fromAdminFolder = "From Admin"
     public static let outboxFolder = "Send to Admin"
     public static let discoveryQuery = "OCDISCOVER1"

@@ -21,7 +21,7 @@ namespace OfficeConnect
         public const int ChunkSize = 1024 * 1024;
         public const string ServiceName = "OfficeSight";
         public const string LegacyServiceName = "HCLOfficeConnect";
-        public const string Website = "https://officesight.web.app";
+        public const string Website = "https://officesight-app.web.app";
         public const string FromAdminFolder = "From Admin";
         public const string OutboxFolder = "Send to Admin";
     }

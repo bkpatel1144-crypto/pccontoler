@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pub = join(here, "public");
-const SITE = "https://officesight.web.app";
+const SITE = "https://officesight-app.web.app";
 const VERSION = "1.3.0";
 const RELEASED = "2026-12-12";
 const CONTACT_EMAIL = process.env.CONTACT_EMAIL || "";   // shown on the contact page only when set
@@ -779,7 +779,7 @@ for (const p of pages) {
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, page(p));
 }
-writeFileSync(join(pub, "404.html"), notFound.replace('<link rel="canonical" href="https://officesight.web.app/404">', '<meta name="robots" content="noindex">'));
+writeFileSync(join(pub, "404.html"), notFound.replace('<link rel="canonical" href="https://officesight-app.web.app/404">', '<meta name="robots" content="noindex">'));
 
 writeFileSync(join(pub, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

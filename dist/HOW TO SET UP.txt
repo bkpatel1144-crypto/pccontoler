@@ -1,13 +1,13 @@
 OFFICESIGHT  -  SETUP GUIDE FOR WINDOWS  (version 1.3.0)
 =======================================================
-Full guide with pictures: https://officesight.web.app/setup
+Full guide with pictures: https://officesight-app.web.app/setup
 
 Two apps:
   OfficeSightAdmin.exe  -> only on YOUR computer (the owner / admin)
   OfficeSightAgent.exe  -> on EVERY EMPLOYEE COMPUTER
 
 Works on Windows 10 and 11 (Home or Pro). Nothing else to install.
-Macs: download the Mac apps from https://officesight.web.app/download
+Macs: download the Mac apps from https://officesight-app.web.app/download
 (a Windows admin can watch Macs, and a Mac admin can watch Windows PCs).
 All computers must be on the same office Wi-Fi / network.
 
