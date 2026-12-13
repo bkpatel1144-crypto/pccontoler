@@ -1,16 +1,23 @@
 name: Mac apps
 
-# Builds and tests the Mac apps on GitHub's macOS machines, and keeps the zips as downloadable artifacts.
+# Builds and tests the Mac apps on GitHub's macOS machines.
+# - If anything fails, the errors are posted as annotations, which anyone can read on the run page
+#   or through the API without signing in (job logs need a signed-in account).
+# - A good build on main is published as the "mac-latest" pre-release, so the zips can be downloaded
+#   without signing in (workflow artifacts need a signed-in account).
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write   # to publish the mac-latest pre-release
+
 jobs:
   build:
     runs-on: macos-15   # macos-14 was retired by GitHub on 2 Nov 2026
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -22,10 +29,16 @@ jobs:
 
       - name: Test the shared core against the Windows test vectors
         working-directory: mac
-        run: swift test
+        run: |
+          set -o pipefail
+          swift test 2>&1 | tee "$RUNNER_TEMP/1-test.log"
 
+      # Runs even when the tests failed, so one run shows every compile error.
       - name: Build the apps (Apple silicon + Intel)
-        run: bash mac/build-mac.sh
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          bash mac/build-mac.sh 2>&1 | tee "$RUNNER_TEMP/2-build.log"
 
       - name: Check the apps start
         run: |
@@ -37,6 +50,7 @@ jobs:
       - name: End-to-end test (Mac admin against the Mac agent in test mode)
         timeout-minutes: 10
         run: |
+          LOG="$RUNNER_TEMP/3-e2e.log"
           AGENT="mac/.build/stage/OfficeSight Agent.app/Contents/MacOS/OfficeSight Agent"
           ADMIN="mac/.build/stage/OfficeSight Admin.app/Contents/MacOS/OfficeSight Admin"
           DATA="$RUNNER_TEMP/os-test"
@@ -44,23 +58,45 @@ jobs:
           "$AGENT" service --test --password Test-Pass-1234 --port 47910 --udp 47911 --hub 127.0.0.1:47912 --data "$DATA" > "$DATA/service.log" 2>&1 &
           SVC=$!
           sleep 3
-          echo "--- without anyone signed in (no helper) ---"
-          "$ADMIN" --selftest 127.0.0.1 47910 47911 Test-Pass-1234 --hub-port 47912
+          set +e
+          echo "--- without anyone signed in (no helper) ---" | tee -a "$LOG"
+          "$ADMIN" --selftest 127.0.0.1 47910 47911 Test-Pass-1234 --hub-port 47912 2>&1 | tee -a "$LOG"
+          R1=${PIPESTATUS[0]}
           "$AGENT" helper --test --socket "$DATA/helper.sock" > "$DATA/helper.log" 2>&1 &
           HLP=$!
           sleep 5
-          echo "--- with the helper of the signed-in user ---"
-          set +e
-          "$ADMIN" --selftest 127.0.0.1 47910 47911 Test-Pass-1234 --helper
-          RESULT=$?
-          set -e
-          kill $HLP $SVC || true
-          echo "--- agent audit log ---"; cat "$DATA/audit.log" || true
-          echo "--- helper output ---"; cat "$DATA/helper.log" || true
-          exit $RESULT
+          echo "--- with the helper of the signed-in user ---" | tee -a "$LOG"
+          "$ADMIN" --selftest 127.0.0.1 47910 47911 Test-Pass-1234 --helper 2>&1 | tee -a "$LOG"
+          R2=${PIPESTATUS[0]}
+          kill $HLP $SVC 2>/dev/null
+          echo "--- service output ---" >> "$LOG"; tail -40 "$DATA/service.log" >> "$LOG"
+          echo "--- helper output ---" >> "$LOG"; tail -40 "$DATA/helper.log" >> "$LOG"
+          echo "--- agent audit log ---"; cat "$DATA/audit.log" 2>/dev/null
+          [ "$R1" = 0 ] && [ "$R2" = 0 ]
 
       - uses: actions/upload-artifact@v4
         with:
           name: OfficeSight-Mac
           path: dist-mac/*.zip
           if-no-files-found: error
+
+      - name: Publish the zips as the mac-latest pre-release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete mac-latest --yes --cleanup-tag || true
+          gh release create mac-latest dist-mac/*.zip --prerelease --target "$GITHUB_SHA" \
+            --title "Mac apps (latest build)" \
+            --notes "Built from $GITHUB_SHA. Not signed by Apple yet: the first time, open the app, then System Settings > Privacy & Security > Open Anyway."
+
+      - name: Post the errors as annotations
+        if: failure()
+        run: |
+          for f in "$RUNNER_TEMP"/*.log; do
+            [ -f "$f" ] || continue
+            lines=$(grep -E "error:|error \(|: failed|FAIL|Fatal error|fatal error|Test Case .* failed|Assertion" "$f" | awk '!seen[$0]++' | head -150)
+            [ -n "$lines" ] || lines=$(tail -80 "$f")
+            msg=$(printf '%s\n' "$lines" | sed -e 's/%/%25/g' -e 's/\r//g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=$(basename "$f")::$msg"
+          done
