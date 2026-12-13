@@ -53,6 +53,8 @@ const I = {
   wake: svg('<path d="M12 3v3M5.6 5.6l2.1 2.1M3 12h3M18 12h3M16.3 7.7l2.1-2.1"/><circle cx="12" cy="14" r="4"/><path d="M8 21h8"/>'),
   globe: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'),
   menu: svg('<path d="M4 7h16M4 12h16M4 17h16"/>', ' width="20" height="20"'),
+  chevron: svg('<path d="M6 9l6 6 6-6"/>', ' class="chev"'),
+  android: svg('<path d="M7.2 9.5h9.6a1 1 0 0 1 1 1V17a1 1 0 0 1-1 1h-.9v2.3a1.2 1.2 0 0 1-2.4 0V18h-3v2.3a1.2 1.2 0 0 1-2.4 0V18h-.9a1 1 0 0 1-1-1v-6.5a1 1 0 0 1 1-1zM4.8 9.8a1.2 1.2 0 0 1 1.2 1.2v4.2a1.2 1.2 0 0 1-2.4 0V11a1.2 1.2 0 0 1 1.2-1.2zm14.4 0a1.2 1.2 0 0 1 1.2 1.2v4.2a1.2 1.2 0 0 1-2.4 0V11a1.2 1.2 0 0 1 1.2-1.2zM7.3 8.6a4.8 4.8 0 0 1 2.3-3.4l-.9-1.6a.3.3 0 0 1 .5-.3l.9 1.6a5 5 0 0 1 3.8 0l.9-1.6a.3.3 0 0 1 .5.3l-.9 1.6a4.8 4.8 0 0 1 2.3 3.4zM10 6.6a.6.6 0 1 0 0 1.2.6.6 0 0 0 0-1.2zm4 0a.6.6 0 1 0 0 1.2.6.6 0 0 0 0-1.2z" fill="currentColor" stroke="none"/>'),
   arrow: svg('<path d="M5 12h14M13 6l6 6-6 6"/>', ' class="arrow"'),
   moon: svg('<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>', ' class="moon"'),
   sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', ' class="sun"'),
@@ -71,6 +73,24 @@ const NAV = [
   ["/changelog", "What's new", "New"],
 ];
 
+// One menu for every download button: pick your platform, land on its two apps.
+const PLATFORMS = [
+  ["apple", "macOS (Silicon)", "/download#mac", "mac-arm"],
+  ["apple", "macOS (Intel)", "/download#mac", "mac-x86"],
+  ["windows", "Windows (x64)", "/download#windows", "win-x86"],
+  ["windows", "Windows (ARM)", "/download#windows", "win-arm"],
+];
+let menuCount = 0;
+const platformMenu = (label, cls) => {
+  const id = "dlm-" + ++menuCount;
+  return `<div class="dl-menu">
+        <button class="${cls}" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="${id}">${label}${I.chevron}</button>
+        <div class="dl-pop" id="${id}" role="menu" aria-label="Choose your platform" hidden>
+          ${PLATFORMS.map(([icon, text, href, os]) => `<a role="menuitem" href="${href}" data-os="${os}">${I[icon]}<span>${text}</span></a>`).join("\n          ")}
+        </div>
+      </div>`;
+};
+
 const header = (path) => `
 <a class="skip" href="#main">Skip to content</a>
 <header class="header">
@@ -82,7 +102,7 @@ const header = (path) => `
     <div class="header-tools">
       <button class="icon-btn theme-btn" type="button" aria-label="Switch between light and dark">${I.moon}${I.sun}</button>
       <a class="header-link" href="/contact">Contact</a>
-      <a class="btn btn-primary header-cta" href="/download">Download${I.arrow}</a>
+      ${platformMenu("Download", "btn btn-primary header-cta")}
       <button class="icon-btn menu-btn" type="button" aria-controls="nav" aria-expanded="false" aria-label="Open menu">${I.menu}</button>
     </div>
   </div>
@@ -223,8 +243,34 @@ const script = `<script>
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { ink = prop('--ink') || ink; draw(); });
     layout();
   }
-  const mac = /Mac/.test(navigator.platform || navigator.userAgent);
-  document.querySelectorAll('[data-os-swap]').forEach(el => { if (mac) el.parentNode.prepend(el); });
+  const menus = [...document.querySelectorAll('.dl-menu')];
+  // "This device" only when the browser says exactly which chip this is (Chrome and Edge do; Safari does not).
+  const ua = navigator.userAgent, os = /Android/.test(ua) ? 'android' : /Mac/.test(navigator.platform || ua) ? 'mac' : /Win/.test(navigator.platform || ua) ? 'win' : '';
+  const mark = (id) => menus.forEach(m => m.querySelectorAll('[data-os="' + id + '"]').forEach(a => a.classList.add('here')));
+  if (os === 'android') mark('android');
+  else if (os && navigator.userAgentData && navigator.userAgentData.getHighEntropyValues)
+    navigator.userAgentData.getHighEntropyValues(['architecture']).then(v => { if (v.architecture === 'arm' || v.architecture === 'x86') mark(os + '-' + v.architecture); }).catch(() => {});
+  const closeAll = (except) => menus.forEach(m => { if (m === except) return; const b = m.querySelector('button'); b.setAttribute('aria-expanded', 'false'); m.querySelector('.dl-pop').hidden = true; });
+  menus.forEach(m => {
+    const b = m.querySelector('button'), pop = m.querySelector('.dl-pop'), items = [...pop.querySelectorAll('a')];
+    const open = (focusLast) => { closeAll(m); pop.hidden = false; b.setAttribute('aria-expanded', 'true');
+      const r = m.getBoundingClientRect(); pop.classList.toggle('right', r.left + 260 > innerWidth - 12);
+      (focusLast ? items[items.length - 1] : items[0]).focus(); };
+    const close = (back) => { pop.hidden = true; b.setAttribute('aria-expanded', 'false'); if (back) b.focus(); };
+    b.addEventListener('click', () => pop.hidden ? open() : close());
+    b.addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(e.key === 'ArrowUp'); } });
+    pop.addEventListener('keydown', e => {
+      const i = items.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+      else if (e.key === 'Home') { e.preventDefault(); items[0].focus(); }
+      else if (e.key === 'End') { e.preventDefault(); items[items.length - 1].focus(); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(true); }
+      else if (e.key === 'Tab') close(false);
+    });
+    items.forEach(a => a.addEventListener('click', () => close(false)));
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('.dl-menu')) closeAll(); });
 })();
 </script>`;
 
@@ -336,8 +382,8 @@ const featureTiles = (list) => list.map(([icon, title, text]) => `
 
 const downloadButtons = () => `
       <div class="ctas">
-        <a class="btn btn-primary" href="/download#windows">${I.windows}Download for Windows${I.arrow}</a>
-        <a class="btn btn-tonal" href="/download#mac" data-os-swap>${I.apple}Download for Mac</a>
+        ${platformMenu(`${I.download}Download free`, "btn btn-primary")}
+        <a class="btn btn-tonal" href="/setup">How to set up</a>
       </div>`;
 
 const faqs = [
@@ -374,7 +420,7 @@ const appSchema = {
 
 const dlCard = (os, role, file, bullets, recommended) => {
   const osIcon = os === "Windows" ? I.windows : I.apple;
-  const req = os === "Windows" ? "Windows 10 or 11" : "macOS 13 Ventura or newer · Apple silicon and Intel";
+  const req = os === "Windows" ? "Windows 10 or 11 · x64 and ARM" : "macOS 13 Ventura or newer · Apple silicon and Intel";
   const btn = file
     ? `<a class="btn ${recommended ? "btn-primary" : "btn-tonal"}" href="${file.href}" download>${I.download}Download ${role === "Admin" ? "admin app" : "employee app"} for ${os}</a>
         <span class="meta">Version ${VERSION} · ZIP · ${file.size} · ${req}</span>`
@@ -596,6 +642,7 @@ pages.push({
 <section style="padding-top:24px" id="windows">
   <div class="wrap">
     <h2>Windows</h2>
+    <p class="plat-note">${I.windows}One download for Windows 10 and 11, on Intel and AMD (x64) and on ARM computers.</p>
     <div class="grid grid-2">
       ${dlCard("Windows", "Admin", files.adminWin, ["For your own computer", "See every screen, control, send files, set rules", "Starts with Windows if you like"], true)}
       ${dlCard("Windows", "Employee", files.employeeWin, ["For each office computer", "Runs as a protected service, starts after every restart", "Always shows its icon and notices"], false)}
@@ -605,6 +652,7 @@ pages.push({
 <section id="mac" class="band">
   <div class="wrap">
     <h2>Mac</h2>
+    <p class="plat-note">${I.apple}One download for every Mac from macOS 13 Ventura: Apple silicon (M1 and newer) and Intel.</p>
     <div class="grid grid-2">
       ${dlCard("Mac", "Admin", files.adminMac, ["For your MacBook or iMac", "Same features as the Windows admin", "Sees Windows PCs and Macs"], true)}
       ${dlCard("Mac", "Employee", files.employeeMac, ["For each office Mac", "Starts by itself, comes back if stopped", "Asks for Screen Recording and Accessibility once"], false)}

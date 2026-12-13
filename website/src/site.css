@@ -384,3 +384,20 @@ main > section.final-wrap { background: transparent; box-shadow: none; padding: 
   .footer-grid, .stats { grid-template-columns: 1fr 1fr; }
   .tile, .step, .dl-card { padding: 22px; }
 }
+
+/* ---------- platform download menu ---------- */
+.dl-menu { position: relative; display: inline-flex; }
+.dl-menu > .btn .chev { width: 14px; height: 14px; margin-right: -2px; transition: transform 160ms var(--ease); }
+.dl-menu > .btn[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.dl-pop { position: absolute; top: calc(100% + 8px); left: 0; z-index: 60; min-width: 240px; padding: 6px; display: grid; gap: 2px;
+  background: var(--panel); border-radius: var(--radius); box-shadow: 0 0 0 1px var(--line-2), var(--lift); transform-origin: top left; animation: dl-pop 140ms var(--ease); }
+.dl-pop.right, .header .dl-pop { left: auto; right: 0; transform-origin: top right; }
+.dl-pop[hidden] { display: none; }
+.dl-pop a { display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 0 14px; border-radius: var(--radius-s); color: var(--ink); text-decoration: none; font-size: 15px; font-weight: 400; letter-spacing: -0.01em; }
+.dl-pop a svg { width: 18px; height: 18px; flex: none; color: var(--ink-2); }
+.dl-pop a:hover, .dl-pop a:focus-visible { background: var(--card); outline: none; }
+.dl-pop a.here::after { content: "This device"; margin-left: auto; font-size: 11px; font-weight: 500; color: var(--mute); }
+@keyframes dl-pop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+@media (prefers-reduced-motion: reduce) { .dl-pop { animation: none; } .dl-menu > .btn .chev { transition: none; } }
+.plat-note { display: flex; align-items: center; gap: 10px; margin: -4px 0 24px; color: var(--mute); font-size: 14px; }
+.plat-note svg { width: 16px; height: 16px; flex: none; color: var(--ink-2); }
