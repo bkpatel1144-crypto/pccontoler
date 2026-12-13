@@ -35,12 +35,16 @@ jobs:
 
       # Runs even when the tests failed, so one run shows every compile error.
       - name: Build the apps (Apple silicon + Intel)
+        id: build
         if: success() || failure()
         run: |
           set -o pipefail
           bash mac/build-mac.sh 2>&1 | tee "$RUNNER_TEMP/2-build.log"
 
+      # These run whenever the apps built, even if a unit test failed, so one run shows the most.
       - name: Check the apps start
+        id: start
+        if: (success() || failure()) && steps.build.outcome == 'success'
         run: |
           "mac/.build/stage/OfficeSight Agent.app/Contents/MacOS/OfficeSight Agent" --version
           "mac/.build/stage/OfficeSight Admin.app/Contents/MacOS/OfficeSight Admin" --version
@@ -48,6 +52,7 @@ jobs:
           lipo -info "mac/.build/stage/OfficeSight Agent.app/Contents/MacOS/OfficeSight Agent"
 
       - name: End-to-end test (Mac admin against the Mac agent in test mode)
+        if: (success() || failure()) && steps.start.outcome == 'success'
         timeout-minutes: 10
         run: |
           LOG="$RUNNER_TEMP/3-e2e.log"
@@ -95,8 +100,9 @@ jobs:
         run: |
           for f in "$RUNNER_TEMP"/*.log; do
             [ -f "$f" ] || continue
-            lines=$(grep -E "error:|error \(|: failed|FAIL|Fatal error|fatal error|Test Case .* failed|Assertion" "$f" | awk '!seen[$0]++' | head -150)
-            [ -n "$lines" ] || lines=$(tail -80 "$f")
+            # A crash shows no error line, so always add the end of the log (the last test that started).
+            lines=$(grep -E "error:|error \(|: failed|FAIL|Fatal error|fatal error|Test Case .* failed|Assertion|Crash|crash" "$f" | awk '!seen[$0]++' | head -100)
+            lines=$(printf "%s\n--- end of %s ---\n%s" "$lines" "$(basename "$f")" "$(tail -45 "$f")")
             msg=$(printf '%s\n' "$lines" | sed -e 's/%/%25/g' -e 's/\r//g' | awk '{printf "%s%%0A", $0}')
             echo "::error title=$(basename "$f")::$msg"
           done
