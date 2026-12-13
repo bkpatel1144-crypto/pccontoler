@@ -133,7 +133,8 @@ public final class SecureChannel {
     }
 
     /// Verifies and decrypts one frame body (without the length prefix).
-    public func open(_ buf: Data) throws -> Msg {
+    public func open(_ input: Data) throws -> Msg {
+        let buf = Data(input)   // re-number from 0: a slice (e.g. dropFirst(4)) keeps its old indices and would crash subdata(in: 0..<16)
         let len = buf.count
         guard len >= 64, (len - 48) % 16 == 0 else { throw MacError() }
         let iv = buf.subdata(in: 0..<16)
