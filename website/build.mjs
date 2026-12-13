@@ -134,6 +134,7 @@ const footer = `
       <span>© ${new Date(RELEASED).getFullYear()} OfficeSight. Version ${VERSION}.</span>
       <span>Works on your office network. Nothing is sent to the cloud.</span>
     </div>
+    <div class="wordmark" aria-hidden="true"><canvas></canvas><span>OfficeSight</span></div>
   </div>
 </footer>`;
 
@@ -154,6 +155,70 @@ const script = `<script>
     const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
     els.forEach(el => io.observe(el));
   } else els.forEach(el => el.classList.add('in'));
+  // Footer: the name drawn in dots; the dots near the pointer darken (a soft spotlight that follows it).
+  const wm = document.querySelector('.wordmark'), cv = wm && wm.querySelector('canvas');
+  const ctx = cv && cv.getContext && cv.getContext('2d');
+  if (ctx) {
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    let dots = new Float32Array(0), W = 0, H = 0, gap = 6, dpr = 1, ink = '#18181b';
+    let mx = -1e4, my = -1e4, px = -1e4, py = -1e4, glow = 0, want = 0, raf = 0;
+    const prop = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+    const layout = () => {
+      const w = wm.clientWidth; if (!w) return;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      gap = w < 640 ? 4 : 6;
+      const off = document.createElement('canvas'), o = off.getContext('2d', { willReadFrequently: true });
+      const font = size => '800 ' + size + 'px ' + (prop('--font-display') || 'sans-serif');
+      const spacing = size => { if ('letterSpacing' in o) o.letterSpacing = (-0.045 * size) + 'px'; };
+      o.font = font(100); spacing(100);
+      const size = 100 * w / o.measureText('OfficeSight').width;
+      o.font = font(size); spacing(size);
+      const m = o.measureText('OfficeSight');
+      const top = Math.ceil(m.actualBoundingBoxAscent), bottom = Math.ceil(m.actualBoundingBoxDescent);
+      W = w; H = top + bottom + 2;
+      off.width = W; off.height = H;
+      o.font = font(size); spacing(size); o.textBaseline = 'alphabetic'; o.fillStyle = '#000';
+      o.fillText('OfficeSight', (W - m.width) / 2, top + 1);
+      const data = o.getImageData(0, 0, W, H).data, list = [];
+      for (let y = gap / 2; y < H; y += gap) for (let x = gap / 2; x < W; x += gap)
+        if (data[((y | 0) * W + (x | 0)) * 4 + 3] > 110) list.push(x, y);
+      dots = new Float32Array(list);
+      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      cv.style.height = H + 'px';
+      ink = prop('--ink') || ink;
+      draw();
+    };
+    const draw = () => {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = ink;
+      const R = Math.max(110, W * 0.12), r0 = gap * 0.36;
+      for (let i = 0; i < dots.length; i += 2) {
+        const x = dots[i], y = dots[i + 1], fall = y / H;
+        const d = Math.hypot(x - px, y - py), near = d < R ? Math.pow(1 - d / R, 2) * glow : 0;
+        ctx.globalAlpha = 0.2 * (1 - 0.65 * fall) + 0.75 * near;
+        const r = r0 * (1 - 0.4 * fall) + gap * 0.14 * near;
+        ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    };
+    const step = () => {
+      const k = still.matches ? 1 : 0.2;
+      px += (mx - px) * k; py += (my - py) * k; glow += (want - glow) * (still.matches ? 1 : 0.12);
+      draw();
+      raf = (Math.abs(mx - px) > 0.4 || Math.abs(my - py) > 0.4 || Math.abs(want - glow) > 0.005) ? requestAnimationFrame(step) : 0;
+    };
+    const kick = () => { if (!raf) raf = requestAnimationFrame(step); };
+    const at = e => { const b = cv.getBoundingClientRect(); mx = e.clientX - b.left; my = e.clientY - b.top; };
+    cv.addEventListener('pointerenter', e => { at(e); if (glow < 0.05) { px = mx; py = my; } want = 1; kick(); });
+    cv.addEventListener('pointermove', e => { at(e); want = 1; kick(); });
+    cv.addEventListener('pointerleave', () => { want = 0; kick(); });
+    wm.classList.add('live');
+    if ('ResizeObserver' in window) new ResizeObserver(layout).observe(wm); else window.addEventListener('resize', layout);
+    new MutationObserver(() => { ink = prop('--ink') || ink; draw(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { ink = prop('--ink') || ink; draw(); });
+    layout();
+  }
   const mac = /Mac/.test(navigator.platform || navigator.userAgent);
   document.querySelectorAll('[data-os-swap]').forEach(el => { if (mac) el.parentNode.prepend(el); });
 })();

@@ -308,7 +308,7 @@ table.compare { width: 100%; border-collapse: separate; border-spacing: 0; backg
 main > section.final-wrap { background: transparent; box-shadow: none; padding: 0; }
 
 /* ---------- footer (same on every page) ---------- */
-.footer { margin: 10px 12px 12px; padding: 56px 0 28px; background: var(--panel); border-radius: var(--radius-l); box-shadow: var(--ring); font-size: 14px; }
+.footer { margin: 10px 12px 12px; padding: 56px 0 0; overflow: hidden; background: var(--panel); border-radius: var(--radius-l); box-shadow: var(--ring); font-size: 14px; }
 .footer-grid { display: grid; grid-template-columns: 1.6fr repeat(4, 1fr); gap: 32px; }
 .footer h4 { font-size: 13px; font-weight: 500; margin: 0 0 14px; color: var(--ink); letter-spacing: 0; }
 .footer ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 9px; }
@@ -316,6 +316,12 @@ main > section.final-wrap { background: transparent; box-shadow: none; padding: 
 .footer a:hover { color: var(--ink); }
 .footer .about { color: var(--mute); max-width: 300px; margin-top: 14px; }
 .footer-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--mute); font-size: 13px; }
+/* the name in dots at the very bottom; a soft dark spotlight follows the pointer (script in build.mjs) */
+.wordmark { margin: 40px 0 0; user-select: none; -webkit-user-select: none; }
+.wordmark canvas { display: none; width: 100%; touch-action: pan-y; }
+.wordmark.live canvas { display: block; }
+.wordmark span { display: block; text-align: center; white-space: nowrap; font: 800 clamp(48px, 15.5vw, 196px)/0.82 var(--font-display); letter-spacing: -0.045em; color: var(--card); }
+.wordmark.live span { display: none; }
 
 /* reveal on scroll (only when motion is welcome) */
 @media (prefers-reduced-motion: no-preference) {
