@@ -144,6 +144,40 @@ namespace OfficeConnect.Admin
             get { return Known.Select(k => k.Group).Where(g => !string.IsNullOrWhiteSpace(g)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(g => g); }
         }
 
+        // ---------- names the admin gave to networks (192.168.0.x → "Reception Wi-Fi") ----------
+
+        string NetworksPath { get { return Path.Combine(Dir, "networks.txt"); } }
+        Dictionary<string, string> networkNames;
+
+        public Dictionary<string, string> NetworkNames
+        {
+            get
+            {
+                if (networkNames != null) return networkNames;
+                var d = new Dictionary<string, string>(StringComparer.Ordinal);
+                try
+                {
+                    if (File.Exists(NetworksPath))
+                        foreach (var line in File.ReadAllLines(NetworksPath))
+                        {
+                            int i = line.IndexOf('\t');
+                            if (i > 0 && i < line.Length - 1) d[line.Substring(0, i)] = line.Substring(i + 1);
+                        }
+                }
+                catch { }
+                return networkNames = d;
+            }
+        }
+
+        public void SetNetworkName(string net, string name)
+        {
+            name = (name ?? "").Replace('\t', ' ').Replace('\n', ' ').Trim();
+            if (name.Length > 40) name = name.Substring(0, 40);
+            if (name.Length == 0) NetworkNames.Remove(net); else NetworkNames[net] = name;
+            if (Ephemeral) return;
+            try { File.WriteAllLines(NetworksPath, NetworkNames.Select(kv => kv.Key + "\t" + kv.Value).ToArray()); } catch { }
+        }
+
         string PolicyPath { get { return Path.Combine(Dir, "policy.txt"); } }
 
         Policy policy;

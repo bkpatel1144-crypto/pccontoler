@@ -9,8 +9,9 @@ struct ServiceOptions {
     var bind: String?
     var password: String?
     var socketPath = Paths.socketPath
+    var hubs: [String] = []
 
-    /// `service [--test] [--data DIR] [--port N] [--udp N] [--bind IP] [--password P]`.
+    /// `service [--test] [--data DIR] [--port N] [--udp N] [--bind IP] [--password P] [--hub HOST:PORT]`.
     /// Test mode runs without root: key from --password, socket in the data folder, no power, hosts or USB changes,
     /// and any local helper may connect.
     init(_ args: [String]) {
@@ -24,6 +25,7 @@ struct ServiceOptions {
         if let p = value("--udp"), let n = UInt16(p) { udpPort = n }
         bind = value("--bind")
         password = value("--password")
+        if let h = value("--hub") { hubs = [h] }
         if test { socketPath = dataDir + "/helper.sock" }
     }
 }
@@ -78,6 +80,7 @@ final class Service {
         thread("tcp") { self.tcpLoop() }
         thread("discovery") { self.discoveryLoop() }
         thread("local") { self.localLoop() }
+        thread("callback") { self.callbackLoop() }
         every(5) { self.watchHelper() }
         every(30) { self.applyHostsIfNeeded(); self.takeShotIfDue() }
         every(3) { self.enforceUsb() }
@@ -126,34 +129,42 @@ final class Service {
         }
     }
 
-    private func serve(_ s: StreamSocket, _ connId: Int) {
+    /// Serves one admin connection. Returns true when the admin proved the office password.
+    @discardableResult
+    private func serve(_ s: StreamSocket, _ connId: Int, hub: String? = nil) -> Bool {
         let ip = s.remoteAddress
         let ch: SecureChannel
+        if let h = hub { lock.lock(); connHubs[connId] = h; lock.unlock() }
+        defer { lock.lock(); connHubs[connId] = nil; lock.unlock() }
         do { ch = try SecureChannel.accept(s, key: key) } catch {
-            if error is AuthError { store.audit("Refused a connection with a wrong office password from \(ip)") }
+            if error is AuthError {
+                store.audit(hub != nil ? "The admin app at \(hub ?? "") uses a different office password" : "Refused a connection with a wrong office password from \(ip)")
+            }
             s.close()
-            return
+            return false
         }
         defer {
             setMode(connId, "none", ip)
             ch.close()
         }
-        do { try ch.send(hello()) } catch { return }
+        do { try ch.send(hello(via: hub != nil ? "callback" : "direct")) } catch { return true }
+        if let h = hub { store.audit("Connected to the admin app at \(h)") }
         while true {
-            guard let m = try? ch.receive() else { return }
+            guard let m = try? ch.receive() else { return true }
             var reply: Msg?
             do { reply = try handle(m, connId, ip) } catch { reply = Msg(m.op).set("err", errorText(error)) }
             if let r = reply, let id = m.get("id") {
                 r.set("id", id)
-                do { try ch.send(r) } catch { return }
+                do { try ch.send(r) } catch { return true }
             }
         }
     }
 
-    private func hello() -> Msg {
+    private func hello(via: String) -> Msg {
         lock.lock()
         let user = helperUser, w = screenW, h = screenH, pv = policy.version
         lock.unlock()
+        let net = Inventory.network
         return Msg("hello")
             .set("machine", Inventory.computerName)
             .set("user", user)
@@ -163,6 +174,73 @@ final class Service {
             .set("v", Const.version)
             .set("sw", w).set("sh", h)
             .set("pv", pv)
+            .set("aid", Inventory.machineId)
+            .set("ip", net.ip).set("net", net.net).set("wifi", net.wifi)
+            .set("via", via)
+    }
+
+    // MARK: computers on another Wi-Fi: connect out to the admin app
+
+    final class HubState {
+        var active = false
+        var nextTry = Date.distantPast
+        var byeUntil = Date.distantPast
+        var failures = 0
+    }
+    private var hubStates: [String: HubState] = [:]
+    private var connHubs: [Int: String] = [:]
+    var hubsFile: String { opt.dataDir + "/hubs.txt" }
+
+    /// Admin addresses from setup (hubs.txt), the ones admin apps sent, and --hub for tests.
+    func hubs() -> [String] {
+        var list = opt.hubs
+        if let text = try? String(contentsOfFile: hubsFile, encoding: .utf8) { list.append(text) }
+        return Callback.cleanHubs(list)
+    }
+
+    /// Keeps one connection open to every admin app this Mac knows about.
+    private func callbackLoop() {
+        while true {
+            for hub in hubs() {
+                lock.lock()
+                let s = hubStates[hub] ?? HubState()
+                hubStates[hub] = s
+                let start = !s.active && Date() >= s.nextTry
+                if start { s.active = true }
+                lock.unlock()
+                if start { thread("callback \(hub)") { self.callHub(hub, token: "-") } }
+            }
+            sleep(2)
+        }
+    }
+
+    /// Opens a connection to an admin app and then serves it exactly like one the admin opened.
+    private func callHub(_ hub: String, token: String) {
+        var served = false
+        if let h = Callback.parseHub(hub), let s = try? StreamSocket.connect(host: h.host, port: h.port, timeout: 5) {
+            s.setTimeouts(receive: 10, send: 10)
+            if (try? s.writeAll(Callback.preamble(aid: Inventory.machineId, token: token))) != nil {
+                lock.lock(); nextConn += 1; let id = nextConn; lock.unlock()
+                served = serve(s, id, hub: hub)
+            } else {
+                s.close()
+            }
+        }
+        guard token == "-" else { return }
+        lock.lock()
+        if let st = hubStates[hub] {
+            st.active = false
+            st.failures = served ? 0 : min(st.failures + 1, 6)
+            // Quick retry after a dropped connection; slower and slower while the admin can't be reached.
+            let wait = served ? 3.0 : min(60.0, 5.0 * pow(2.0, Double(st.failures - 1)))
+            st.nextTry = max(Date().addingTimeInterval(wait), st.byeUntil)
+        }
+        lock.unlock()
+    }
+
+    private func hubOf(_ connId: Int) -> String? {
+        lock.lock(); defer { lock.unlock() }
+        return connHubs[connId]
     }
 
     static let nobody = "Nobody is signed in on this Mac right now."
@@ -176,9 +254,11 @@ final class Service {
             guard let h = currentHelper else {
                 return Msg("frame").set("w", 0).set("h", 0).set("idle", 0).set("app", "").set("title", "")
                     .set("signedIn", false).set("user", "").set("inbox", inbox.count).set("alerts", alerts.count)
+                    .set("ip", Inventory.network.ip).set("net", Inventory.network.net).set("wifi", Inventory.network.wifi)
             }
             let r = try forward(h, m, timeout: 15)
-            r.set("inbox", inbox.count).set("alerts", alerts.count)
+            let net = Inventory.network
+            r.set("inbox", inbox.count).set("alerts", alerts.count).set("ip", net.ip).set("net", net.net).set("wifi", net.wifi)
             return r
 
         case "inbox":
@@ -265,6 +345,40 @@ final class Service {
             let r = try forward(try needHelper(), m, timeout: 30)
             store.audit("Admin collected \(m.get("name") ?? "") from the \(Const.outboxFolder) folder (\(ip))")
             return r
+
+        case "hubs":
+            // The admin app's own addresses: remembered so this Mac can still reach it from another Wi-Fi.
+            let sent = Callback.cleanHubs([m.get("list") ?? ""])
+            if !sent.isEmpty {
+                let old = Callback.cleanHubs([(try? String(contentsOfFile: hubsFile, encoding: .utf8)) ?? ""])
+                let merged = Callback.cleanHubs(sent + old)
+                if merged != old { try? (merged.joined(separator: "\n") + "\n").write(toFile: hubsFile, atomically: true, encoding: .utf8) }
+            }
+            return Msg("ok").set("n", sent.count)
+
+        case "dial":
+            // The admin app wants another connection to this Mac on another Wi-Fi.
+            guard let hub = hubOf(connId) else { throw RemoteError("Only computers that connect to the admin app can do this.") }
+            let token = m.get("token") ?? ""
+            guard Callback.isValidId(token), token != "-" else { throw RemoteError("Bad request") }
+            thread("dial") { self.callHub(hub, token: token) }
+            return Msg("ok")
+
+        case "bye":
+            // The admin app already reaches this Mac directly: try again later instead of right away.
+            if let hub = hubOf(connId) {
+                let retry = Double(max(10, min(900, m.int("retry", 120))))
+                lock.lock(); hubStates[hub]?.byeUntil = Date().addingTimeInterval(retry); lock.unlock()
+            }
+            return nil
+
+        case "wol":
+            // Wake another computer on this Mac's network (the admin is on a different one).
+            let mac = m.get("mac") ?? ""
+            guard WakeOnLan.isValid(mac) else { throw RemoteError("That isn't a network (MAC) address.") }
+            try WakeOnLan.send(mac: mac, lastIp: m.get("ip"))
+            store.audit("Sent a wake-up to \(mac) for the admin (\(ip))")
+            return Msg("ok")
 
         default:
             throw RemoteError("Unknown command: \(m.op)")

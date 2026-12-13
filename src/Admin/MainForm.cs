@@ -22,6 +22,7 @@ namespace OfficeConnect.Admin
         readonly NotifyIcon tray;
         readonly Dictionary<string, PcTile> tiles = new Dictionary<string, PcTile>(StringComparer.OrdinalIgnoreCase);
         readonly DiscoveryClient discovery;
+        readonly CallbackServer callbacks;
         readonly Card sideCard, devicesCard;
         readonly ComputerTree tree;
         readonly GButton scanBtn, alertsBtn;
@@ -94,6 +95,7 @@ namespace OfficeConnect.Admin
             };
             settingsMenu.Items.Add(startItem);
             settingsMenu.Items.Add("Change office password…", null, delegate { ChangePassword(); });
+            settingsMenu.Items.Add("Computers on other Wi-Fi…", null, delegate { ShowOtherWifiHelp(); });
             settingsMenu.Items.Add("Setup guide", null, delegate { OpenGuide(); });
             settingsMenu.Items.Add(new ToolStripSeparator());
             settingsMenu.Items.Add("Exit (stops files and messages arriving)", null, delegate { ExitApp(); });
@@ -122,6 +124,7 @@ namespace OfficeConnect.Admin
                 if (t != null) t.ShowMenu(tree, p);
                 var d = r.Tag as NetDevice;
                 if (d != null) new DeviceForm(this, d).Show(this);
+                if (r.Key.StartsWith("net:")) RenameNetwork(r.Key.Substring(4));
             };
             scanBtn = new GButton("Scan network", Ico.Wifi, ButtonKind.Tonal) { Tooltip = "Find every computer and device on this network, with or without OfficeSight" };
             scanBtn.Click += delegate { StartScan(true); };
@@ -164,6 +167,8 @@ namespace OfficeConnect.Admin
             };
             tray.DoubleClick += delegate { ShowFromTray(); };
 
+            callbacks = new CallbackServer(this);
+            callbacks.Start();
             discovery = new DiscoveryClient(udpPort);
             if (extraDiscovery != null) foreach (var ep in extraDiscovery) discovery.AddTarget(ep);
             discovery.Found += (ip, machine, user, port) =>
@@ -430,6 +435,22 @@ namespace OfficeConnect.Admin
                     foreach (var t in none) { var r = pcRow(t); r.Key = "gpc:" + t.Host; rows.Add(r); }
                 }
             }
+            // Networks: shown once computers are on more than one Wi-Fi (or one connects from another network).
+            var nets = list.Select(t => t.NetKey).Where(n => n.Length > 0).Distinct().OrderBy(n => NetworkName(n), StringComparer.OrdinalIgnoreCase).ToList();
+            if (nets.Count > 1 || list.Any(t => t.IsCallback))
+            {
+                rows.Add(new TreeRow { Key = "networks", Level = 0, Text = "Networks", Expandable = true });
+                foreach (var n in nets)
+                {
+                    var of = list.Where(t => t.NetKey == n).ToList();
+                    rows.Add(new TreeRow
+                    {
+                        Key = "net:" + n, Level = 1, Text = NetworkName(n), Glyph = Ico.Wifi,
+                        Count = of.Count(t => t.IsOnline) + "/" + of.Count, Expandable = true
+                    });
+                    foreach (var t in of) { var r = pcRow(t); r.Key = "npc:" + t.Host; rows.Add(r); }
+                }
+            }
             var others = OtherDevices();
             rows.Add(new TreeRow
             {
@@ -487,7 +508,7 @@ namespace OfficeConnect.Admin
                 if (activate) new DeviceForm(this, d).Show(this);
                 return;
             }
-            if (r.Key == "groups") return;
+            if (r.Key == "groups" || r.Key == "networks") return;
             SetFilter(r.Key);
             if (r.Key == "other" && devices == null && !scanning) StartScan(true);
         }
@@ -505,12 +526,14 @@ namespace OfficeConnect.Admin
                 bool show = f == "all" ? true
                     : f.StartsWith("type:") ? t.Platform == f.Substring(5)
                     : f.StartsWith("group:") ? string.Equals(t.Group, f.Substring(6), StringComparison.OrdinalIgnoreCase)
+                    : f.StartsWith("net:") ? t.NetKey == f.Substring(4)
                     : true;
                 t.Visible = show;
             }
             grid.ResumeLayout();
             titleLabel.Text = other ? "Other devices" : f.StartsWith("type:macos") ? "Macs" : f.StartsWith("type:windows") ? "Windows PCs"
-                : f.StartsWith("group:") ? (f.Length > 6 ? f.Substring(6) : "Not in a group") : "Office computers";
+                : f.StartsWith("group:") ? (f.Length > 6 ? f.Substring(6) : "Not in a group")
+                : f.StartsWith("net:") ? NetworkName(f.Substring(4)) : "Office computers";
             emptyState.Visible = tiles.Count == 0 && !other;
             UpdateOnScreen();
             LayoutHeader();
@@ -594,6 +617,117 @@ namespace OfficeConnect.Admin
             if (filter.StartsWith("group:")) SetFilter(filter);
         }
 
+        // ---------- computers on other Wi-Fi networks ----------
+
+        /// <summary>A computer on another network connected to this app (called on a background thread).</summary>
+        public void OnCallback(AgentClient c)
+        {
+            try { BeginInvoke((Action)(() => AcceptCallback(c))); } catch { c.Close(); }
+        }
+
+        void AcceptCallback(AgentClient c)
+        {
+            string aid = c.AgentId;
+            string plat = c.Hello.Get("platform") == "macos" ? "macos" : "windows";
+            // Already connected the usual way (same Wi-Fi): ask it to check back later instead.
+            if (tiles.Values.Any(t => !t.IsCallback && t.IsOnline && t.IsAgent(aid, c.Machine, plat)))
+            {
+                ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    try { c.Post(new Msg("bye").Set("retry", 120)); Thread.Sleep(500); } catch { }
+                    c.Close();
+                });
+                return;
+            }
+            string host = KnownPc.CallbackPrefix + aid;
+            AddOrUpdate(host, Const.TcpPort, c.Machine, c.User);
+            PcTile tile;
+            if (tiles.TryGetValue(host, out tile)) tile.Offer(c); else c.Close();
+            RebuildTreeSoon();
+        }
+
+        /// <summary>A second connection to a computer, for a viewer or file window.</summary>
+        public AgentClient OpenConnection(PcTile t)
+        {
+            if (!t.IsCallback) return AgentClient.Connect(t.Host, t.Port, Settings.Key);
+            var via = t.Client;
+            if (via == null) throw new IOException(t.DisplayName + " is offline.");
+            return callbacks.Dial(via, 15000);
+        }
+
+        /// <summary>This PC's addresses, sent to every computer so it can still reach this app from another Wi-Fi.</summary>
+        public string HubList
+        {
+            get
+            {
+                if (!callbacks.Listening) return "";
+                if (System.Net.IPAddress.IsLoopback(CallbackServer.BindAddress)) return "127.0.0.1:" + CallbackServer.Port;
+                var list = NetInfo.Addresses().Where(a => !a.StartsWith("127.")).Take(4).Select(a => a + ":" + CallbackServer.Port);
+                return string.Join(",", list);
+            }
+        }
+
+        /// <summary>Wake-on-LAN: from this PC, and through a computer that is on on the same network (wake-ups don't cross routers).</summary>
+        public int SendWake(PcTile t)
+        {
+            var k = t.Known;
+            if (k == null || !WakeOnLan.IsValid(k.Mac)) throw new ArgumentException("This computer's network address isn't known yet. It is learned the first time the computer is online.");
+            try { WakeOnLan.Send(k.Mac, t.IsCallback ? null : t.Host); } catch { }
+            var helpers = k.Net.Length == 0 ? new List<PcTile>()
+                : tiles.Values.Where(x => x != t && x.IsOnline && x.Known != null && x.Known.Net == k.Net).Take(2).ToList();
+            string mac = k.Mac, ip = k.Ip;
+            foreach (var h in helpers)
+            {
+                var c = h.Client;
+                if (c == null) continue;
+                ThreadPool.QueueUserWorkItem(_ => { try { c.Request(new Msg("wol").Set("mac", mac).Set("ip", ip)); } catch { } });
+            }
+            return helpers.Count;
+        }
+
+        public string NetworkName(string net)
+        {
+            string name;
+            if (Settings.NetworkNames.TryGetValue(net, out name) && name.Length > 0) return name;
+            var wifi = tiles.Values.Where(t => t.Known != null && t.Known.Net == net && t.Known.Wifi.Length > 0)
+                .GroupBy(t => t.Known.Wifi).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+            return wifi != null ? wifi + " Wi-Fi" : "Network " + NetInfo.Range(net);
+        }
+
+        void RenameNetwork(string net)
+        {
+            string current;
+            Settings.NetworkNames.TryGetValue(net, out current);
+            using (var p = new TextPrompt("Name this network", "For example Reception Wi-Fi or Lab Wi-Fi. Its computers use addresses " + NetInfo.Range(net) + ". Leave empty for the automatic name.",
+                current ?? "", false, "Save"))
+            {
+                if (p.ShowDialog(this) != DialogResult.OK) return;
+                Settings.SetNetworkName(net, p.Value.Trim());
+                RebuildTree();
+                if (filter == "net:" + net) SetFilter(filter);
+            }
+        }
+
+        public void RebuildTreeSoon() { if (InvokeRequired) { try { BeginInvoke((Action)RebuildTreeSoon); } catch { } return; } treeTimer.Stop(); treeTimer.Start(); }
+
+        void ShowOtherWifiHelp()
+        {
+            var addrs = NetInfo.Addresses().Where(a => !a.StartsWith("127.")).ToList();
+            var me = NetInfo.Current();
+            string here = addrs.Count == 0 ? "This PC isn't on a network right now."
+                : "This PC's address: " + string.Join("  or  ", addrs) + (me.Wifi.Length > 0 ? "   (Wi-Fi: " + me.Wifi + ")" : "");
+            string status = callbacks.Listening ? "Ready: computers on other Wi-Fi can connect to this PC."
+                : "Not ready: " + (callbacks.Problem ?? "starting…");
+            Ask.Info(this, "Computers on other Wi-Fi networks",
+                here + "\n" + status + "\n\n" +
+                "Computers on the same Wi-Fi as this PC appear by themselves. A computer on a different Wi-Fi (another router) can't be reached from here, so it connects to this PC instead:\n\n" +
+                "1. Use this admin app on the main Wi-Fi: the one from the router the internet comes into. Computers on the other routers can reach that one.\n" +
+                "2. On each computer on another Wi-Fi, open OfficeSight setup › Other Wi-Fi… (on a Mac: OfficeSight Agent › Other Wi-Fi…) and type this PC's address.\n" +
+                "3. If Windows asks whether OfficeSight Admin may use the network, choose Allow.\n\n" +
+                "Tip: in your router, reserve this PC's address so it never changes. Easiest of all: set the extra routers to \"Access point\" mode. Then every Wi-Fi is one network and nothing needs typing.",
+                Status.Info);
+        }
+
         void WakeAll()
         {
             var off = tiles.Values.Where(t => !t.IsOnline && t.Known != null && WakeOnLan.IsValid(t.Known.Mac)).ToList();
@@ -602,7 +736,7 @@ namespace OfficeConnect.Admin
                 Ask.Info(this, "Nothing to wake up", "Every computer is on, or the ones that are off haven't been online since this version was installed (their network address is learned then).", Status.Neutral);
                 return;
             }
-            foreach (var t in off) { try { WakeOnLan.Send(t.Known.Mac, t.Host); } catch { } }
+            foreach (var t in off) SendWake(t);
             Settings.Log.Write("Sent wake-up to " + off.Count + " computers");
             SetStatus("Sent a wake-up to " + Plural(off.Count, "computer") + ". They start within a minute if Wake-on-LAN is turned on in them.", Status.Success);
         }
@@ -1122,6 +1256,42 @@ namespace OfficeConnect.Admin
         }
 
         public AgentClient Client { get { var c = client; return c != null && !c.IsClosed ? c : null; } }
+        public bool IsCallback { get { return Host.StartsWith(KnownPc.CallbackPrefix, StringComparison.Ordinal); } }
+        /// <summary>The network it is on, like 192.168.0.x (empty until it has connected once).</summary>
+        public string NetKey { get { var k = Known; return k != null ? k.Net ?? "" : ""; } }
+        /// <summary>Address to show: its own address on its network for a computer on another Wi-Fi.</summary>
+        public string Address { get { var k = Known; return IsCallback ? (k != null && k.Ip.Length > 0 ? k.Ip : "another network") : Host; } }
+
+        public bool IsAgent(string aid, string machine, string platform)
+        {
+            var k = Known;
+            if (k != null && k.Aid.Length > 0) return k.Aid == aid;
+            return string.Equals(Machine, machine, StringComparison.OrdinalIgnoreCase) && Platform == platform;
+        }
+
+        // A computer on another Wi-Fi hands its connection over here (see CallbackServer).
+        AgentClient offered;
+        readonly AutoResetEvent offeredEvent = new AutoResetEvent(false);
+
+        public void Offer(AgentClient c)
+        {
+            AgentClient old;
+            lock (offeredEvent) { old = offered; offered = c; }
+            if (old != null) old.Close();
+            if (client != null) reconnect = true;   // it reconnected: the old connection is dead
+            offeredEvent.Set();
+        }
+
+        AgentClient TakeOffered(int waitMs)
+        {
+            offeredEvent.WaitOne(waitMs);
+            lock (offeredEvent)
+            {
+                var c = offered;
+                offered = null;
+                return c != null && !c.IsClosed ? c : null;
+            }
+        }
         public string DisplayName { get { return Machine ?? Host; } }
 
         // ---------- remembered details: platform, group, network address for Wake-on-LAN ----------
@@ -1156,9 +1326,10 @@ namespace OfficeConnect.Admin
             }
             try
             {
-                WakeOnLan.Send(k.Mac, Host);
-                main.Settings.Log.Write("Sent wake-up to " + DisplayName);
-                main.SetStatus("Wake-up sent to " + DisplayName + ". It starts within a minute if Wake-on-LAN is turned on in it.", Status.Success);
+                int relayed = main.SendWake(this);
+                main.Settings.Log.Write("Sent wake-up to " + DisplayName + (relayed > 0 ? " (also through a computer on its network)" : ""));
+                main.SetStatus("Wake-up sent to " + DisplayName + ". It starts within a minute if Wake-on-LAN is turned on in it." +
+                    (IsCallback && relayed == 0 ? " It is on another Wi-Fi: this works best while another computer on that Wi-Fi is on." : ""), Status.Success);
                 Wake();
             }
             catch (Exception ex) { Ask.Problem(main, "Couldn't send the wake-up", ex.Message); }
@@ -1295,7 +1466,19 @@ namespace OfficeConnect.Admin
             main.TileStateChanged();
         }
 
-        string Who { get { return (string.IsNullOrEmpty(User) ? "" : User + "  ·  ") + Host + (IsMacPc ? "  ·  Mac" : ""); } }
+        string Who { get { return (string.IsNullOrEmpty(User) ? "" : User + "  ·  ") + Address + (IsMacPc ? "  ·  Mac" : ""); } }
+
+        /// <summary>Keeps its network up to date (laptops move between Wi-Fi networks).</summary>
+        void NoteNetwork(Msg f)
+        {
+            string net = f.Get("net");
+            if (net == null) return;
+            var k = Known;
+            string wifi = f.Get("wifi") ?? "", ip = f.Get("ip") ?? "";
+            if (k != null && k.Net == net && k.Wifi == wifi && k.Ip == ip) return;
+            known = main.Settings.Remember(Host, Port, x => { x.Net = net; x.Wifi = wifi; x.Ip = ip; });
+            main.RebuildTreeSoon();
+        }
 
         public void Reconnect() { reconnect = true; }
         public void PushRulesSoon() { pushRules = true; }
@@ -1312,19 +1495,31 @@ namespace OfficeConnect.Admin
                     if (client == null || client.IsClosed)
                     {
                         if (main.Settings.Key == null) { Thread.Sleep(1000); continue; }
-                        client = AgentClient.Connect(Host, Port, main.Settings.Key);
+                        if (IsCallback)
+                        {
+                            client = TakeOffered(5000);
+                            if (client == null) throw new TimeoutException("Waiting for it to connect");
+                        }
+                        else client = AgentClient.Connect(Host, Port, main.Settings.Key);
                         Machine = client.Machine;
                         User = client.User;
                         string plat = client.Hello.Get("platform") == "macos" ? "macos" : "windows";
                         string mac = client.Hello.Get("mac") ?? "";
                         string machineName = Machine;
+                        var hello = client.Hello;
                         known = main.Settings.Remember(Host, Port, k =>
                         {
                             k.Machine = machineName;
                             k.Platform = plat;
                             if (WakeOnLan.IsValid(mac)) k.Mac = mac;
                             k.LastSeen = DateTime.Now;
+                            if (Callback.IsValidId(hello.Get("aid"))) k.Aid = hello.Get("aid");
+                            if (hello.Get("net") != null) { k.Net = hello.Get("net"); k.Wifi = hello.Get("wifi") ?? ""; k.Ip = hello.Get("ip") ?? ""; }
                         });
+                        main.RebuildTreeSoon();
+                        // So it can still reach this app if it moves to another Wi-Fi (older versions don't know this request).
+                        string hubs = main.HubList;
+                        if (hubs.Length > 0) try { client.Request(new Msg("hubs").Set("list", hubs)); } catch (RemoteException) { }
                         outboxPath = null;
                         var pol = main.Settings.Policy;
                         if (pol.Version > 0 && client.Hello.GetLong("pv", 0) != pol.Version) pushRules = true;
@@ -1358,6 +1553,7 @@ namespace OfficeConnect.Admin
                         catch (RemoteException) { agentHasStatus = false; continue; }
                     }
                     ShowActivity(f);
+                    NoteNetwork(f);
 
                     if (f.GetInt("inbox", 0) > 0) FetchMessages();
                     if (f.GetInt("alerts", 0) > 0) FetchAlerts();
@@ -1380,7 +1576,9 @@ namespace OfficeConnect.Admin
                 {
                     if (stopped) break;
                     Drop();
-                    SetState(Status.Neutral, "Offline", Who, "Last seen " + DateTime.Now.ToString("HH:mm"), Ico.Pc, "Switched off or not on the network");
+                    var seen = Known != null ? Known.LastSeen : DateTime.MinValue;
+                    SetState(Status.Neutral, "Offline", Who, seen > DateTime.MinValue ? "Last seen " + (seen.Date == DateTime.Today ? seen.ToString("HH:mm") : seen.ToString("d MMM, HH:mm")) : "Not seen yet", Ico.Pc,
+                        IsCallback ? "Off, or it can't reach this PC from its Wi-Fi" : "Switched off or not on the network");
                     Sleep(5000);
                 }
             }

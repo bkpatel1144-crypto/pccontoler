@@ -9,7 +9,8 @@ Two apps:
 Works on macOS 13 Ventura or newer, Apple silicon and Intel.
 Windows PCs: download the Windows apps from https://officesight-app.web.app/download
 (a Mac admin can watch Windows PCs, and a Windows admin can watch Macs).
-All computers must be on the same office Wi-Fi / network.
+Several Wi-Fi networks in the office (more than one router)? See
+"SEVERAL WI-FI NETWORKS" below.
 
 
 FIRST TIME YOU OPEN EITHER APP
@@ -62,6 +63,25 @@ A Mac only shares its screen while someone is signed in. At the login window the
 admin app shows "At the Mac login window".
 
 
+SEVERAL WI-FI NETWORKS (more than one router)
+---------------------------------------------
+Computers on the same Wi-Fi as the admin computer appear by themselves. A computer
+on a different Wi-Fi (another router) connects to the admin computer instead:
+1. Use the admin app on the MAIN Wi-Fi: the one from the router the internet comes
+   into. Computers on the other routers can reach that one.
+2. Admin app (Mac): Computers menu > "Computers on Other Wi-Fi…" shows its address,
+   for example 192.168.29.50. (Windows admin: gear icon > "Computers on other
+   Wi-Fi...".) If macOS asks whether OfficeSight Admin may accept incoming
+   connections, click Allow.
+3. On each Mac on another Wi-Fi: open OfficeSight Agent > "Other Wi-Fi…", type that
+   address > Save (macOS asks for the Mac's password). On a Windows PC:
+   OfficeSightAgent.exe > "Other Wi-Fi...".
+4. The sidebar gets a "Networks" part, one entry per Wi-Fi. Right-click > Rename.
+Tips: reserve the admin computer's address in the main router so it never changes.
+Easiest of all: set the extra routers to "Access point" mode; then everything is
+one network and nothing needs typing.
+
+
 HOW TO USE
 ----------
 Same as on Windows: live screens, View screen / Control, files, messages, reports,
@@ -86,6 +106,8 @@ Mouse and keyboard do nothing:
 The Mac doesn't appear:
   Same Wi-Fi? Turn off "Limit IP address tracking"/guest network isolation, or use
   "Add Computer" with the Mac's IP address (System Settings > Wi-Fi > Details).
+A Mac on another Wi-Fi doesn't appear:
+  Admin computer on the main Wi-Fi? Its address saved with "Other Wi-Fi…" on the Mac?
 "Wrong password":
   Open OfficeSight Agent on that Mac > "Change password…".
 Wake up doesn't work:
@@ -97,6 +119,8 @@ Remove from a Mac:
 TECHNICAL NOTES (for IT)
 ------------------------
  - Network: TCP 47810, UDP 47811, local network only. Wake-on-LAN uses UDP 9.
+ - Computers on another Wi-Fi connect out to the admin app on TCP 47812 and keep
+   up to 8 admin addresses in /Library/Application Support/OfficeSight/hubs.txt.
  - Encrypted with AES-256 + HMAC-SHA256, keyed from the office password.
  - The agent runs as a system service (LaunchDaemon app.officesight.agent) plus a
    helper in each signed-in session (LaunchAgent app.officesight.helper).

@@ -257,6 +257,7 @@ const faqs = [
   ["Will employees know?", "Yes, and they should. A small OfficeSight icon is always visible, a blue notice appears while you view a screen, and a red notice while you control it. You must tell employees in writing before you install it; the setup guide includes a short notice you can use."],
   ["Does it record keystrokes or passwords?", "No. OfficeSight never logs keystrokes, never captures passwords and has no hidden mode."],
   ["Can an employee turn it off?", "Not without the office password and an administrator account. On Windows it runs as a protected service. On a Mac, if it is stopped, it starts again and you get an alert."],
+  ["Our office has several Wi-Fi networks. Does it work?", "Yes. Computers on the same Wi-Fi as the admin app appear by themselves. A computer on another Wi-Fi (another router) connects to the admin app instead: put the admin computer on the main Wi-Fi, then type its address once on that computer under Other Wi-Fi. The admin app groups computers by network, and you can name each one. The setup guide shows each step."],
   ["How many computers can I watch?", "As many as are on your network. Thumbnails only refresh while you are looking at them, so the app stays light on every computer."],
   ["How heavy is it on the employee's computer?", "Very light. When nobody is watching it uses almost no processor time and a few megabytes of memory. It only captures the screen when you look at it."],
   ["Is the connection secure?", "Yes. Everything between the apps is encrypted (AES-256) and signed (HMAC-SHA256) with a key made from your office password. Without the password nobody can see or control anything."],
@@ -526,7 +527,7 @@ pages.push({
     <div>
       <h2>Before you install</h2>
       <ul class="checks">
-        <li>${I.check}<span>All computers on the same office network (Wi-Fi or cable).</span></li>
+        <li>${I.check}<span>All computers on your office network (Wi-Fi or cable). Several Wi-Fi networks work too; see the setup guide.</span></li>
         <li>${I.check}<span>An administrator account on each computer, to install.</span></li>
         <li>${I.check}<span>Your employees told in writing that their work computers are monitored.</span></li>
       </ul>
@@ -556,8 +557,8 @@ pages.push({
   <div class="wrap doc">
     <span class="eyebrow">Setup guide</span>
     <h1>Set up OfficeSight</h1>
-    <p class="lead">About two minutes per computer. You need an administrator account on each computer and the same office network for all of them.</p>
-    <nav class="toc" aria-label="On this page"><a href="#admin">1. Admin app</a><a href="#employees">2. Tell employees</a><a href="#windows">3. Windows computers</a><a href="#mac">4. Macs</a><a href="#use">5. Daily use</a><a href="#troubleshooting">Troubleshooting</a><a href="#uninstall">Uninstall</a></nav>
+    <p class="lead">About two minutes per computer. You need an administrator account on each computer. Several Wi-Fi networks work too.</p>
+    <nav class="toc" aria-label="On this page"><a href="#admin">1. Admin app</a><a href="#employees">2. Tell employees</a><a href="#windows">3. Windows computers</a><a href="#mac">4. Macs</a><a href="#wifi">5. Several Wi-Fi networks</a><a href="#use">6. Daily use</a><a href="#troubleshooting">Troubleshooting</a><a href="#uninstall">Uninstall</a></nav>
   </div>
 </section>
 <section style="padding-top:16px">
@@ -591,7 +592,17 @@ pages.push({
     </ol>
     <p class="muted">A Mac only shares its screen while someone is signed in. At the login window it shows as “At the Mac login window”.</p>
 
-    <h2 id="use">5. Daily use</h2>
+    <h2 id="wifi">5. Several Wi-Fi networks (more than one router)</h2>
+    <p>Computers on the same Wi-Fi as the admin app appear by themselves. A computer on a different Wi-Fi can't be reached from the admin computer, so it connects to the admin computer instead. Set it up once:</p>
+    <ol>
+      <li>Put the admin computer on the <b>main Wi-Fi</b>: the one from the router the internet comes into. Computers on the other routers can reach that one.</li>
+      <li>In the admin app open <b>Settings → Computers on other Wi-Fi</b> (Mac: <b>Computers → Computers on Other Wi-Fi</b>). It shows the admin computer's address, for example <code>192.168.29.50</code>. If the firewall asks, click <b>Allow</b>.</li>
+      <li>On each computer on another Wi-Fi, open the employee app, choose <b>Other Wi-Fi</b>, type that address and click <b>Save</b>. It appears in the admin app within a minute.</li>
+      <li>The sidebar gets a <b>Networks</b> section with one entry per Wi-Fi. Right-click a network to name it, like Lab Wi-Fi.</li>
+    </ol>
+    <p class="muted">Tip: reserve the admin computer's address in the main router so it never changes. Easiest of all: set the extra routers to Access point mode. Then every Wi-Fi is one network and nothing needs typing.</p>
+
+    <h2 id="use">6. Daily use</h2>
     <ul>
       <li><b>View screen</b> opens a large live view; <b>Control</b> lets you use the mouse and keyboard.</li>
       <li>Right-click a computer (or use its <b>…</b> button) for files, messages, details, websites, lock, restart, wake-up and groups.</li>
@@ -605,8 +616,9 @@ pages.push({
     <h3>A computer doesn't appear</h3>
     <ul>
       <li>Check both are on the same network. Guest Wi-Fi often keeps devices apart.</li>
+      <li>On another Wi-Fi? Follow <a href="#wifi">Several Wi-Fi networks</a>.</li>
       <li>Click <b>Add PC</b> and type the computer's IP address.</li>
-      <li>Allow the app through the firewall: OfficeSight uses TCP port 47810 and UDP port 47811.</li>
+      <li>Allow the app through the firewall: OfficeSight uses TCP port 47810 and UDP port 47811, and the admin app TCP port 47812 for computers on other Wi-Fi.</li>
     </ul>
     <h3>“Wrong password”</h3>
     <p>That computer was set up with a different office password. Open the employee app on it and choose <b>Change password</b>.</p>

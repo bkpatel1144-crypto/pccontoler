@@ -28,6 +28,8 @@ namespace OfficeConnect.Agent
             Snap(setup, Path.Combine(dir, "a2-setup-progress.png"));
             setup.PreviewDone();
             Snap(setup, Path.Combine(dir, "a3-setup-done.png"));
+            setup.PreviewOtherWifi();
+            Snap(setup, Path.Combine(dir, "a3b-other-wifi.png"));
             setup.Hide();
             setup.Dispose();
 

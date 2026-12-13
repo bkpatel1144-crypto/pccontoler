@@ -141,6 +141,27 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(WakeOnLan.isValid("zz:83:e7:12:34:56"))
     }
 
+    func testComputersOnOtherWifiMatchWindows() {
+        let k = KnownPc.fromLine(Vectors.knownLine)
+        XCTAssertEqual(k?.aid.hasPrefix("m-"), true)
+        XCTAssertEqual(k?.net, "192.168.0.x")
+        XCTAssertEqual(k?.wifi, "Mayank")
+        XCTAssertEqual(k?.isCallback, false)
+        XCTAssertEqual(KnownPc(host: "id:w-1", port: 0).isCallback, true)
+        XCTAssertEqual(NetInfo.routerTag(Vectors.routerMac), Vectors.routerTag)
+        XCTAssertEqual(NetInfo.routerTag("0:83:e7:2:34:56"), NetInfo.routerTag("00-83-E7-02-34-56"))
+        XCTAssertEqual(NetInfo.routerTag("00:00:00:00:00:00"), "")
+        XCTAssertEqual(NetInfo.range("192.168.0.x#a1b2c3"), "192.168.0.x")
+        XCTAssertEqual(String(decoding: Callback.preamble(aid: "w-abc-123", token: "-"), as: UTF8.self), Vectors.callbackLine)
+        let a = Callback.parsePreamble("OCREV1 w-abc-123 -")
+        XCTAssertEqual(a?.aid, "w-abc-123")
+        XCTAssertNil(Callback.parsePreamble("OCREV1 bad id! -"))
+        XCTAssertEqual(Callback.cleanHubs(["192.168.29.50", "bad host!", "PC.local:9000; 192.168.29.50:47812"]), ["192.168.29.50:47812", "pc.local:9000"])
+        XCTAssertNil(Callback.parseHub("a:b:c"))
+        XCTAssertEqual(NetInfo.label(ip: [10, 1, 2, 3], mask: [255, 255, 0, 0]), "10.1.0.0/16")
+        XCTAssertEqual(NetInfo.label(ip: [192, 168, 0, 7], mask: [255, 255, 255, 0]), "192.168.0.x")
+    }
+
     func testDiscoveryReply() {
         let s = DiscoveryReply.make(machine: "Anna's MacBook", user: "Anna", port: 47810, platform: "macos")
         let r = DiscoveryReply.parse(s, from: "192.168.1.9")

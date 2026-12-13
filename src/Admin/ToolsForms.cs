@@ -720,7 +720,7 @@ namespace OfficeConnect.Admin
             base.OnShown(e);
             try
             {
-                client = await Task.Run(() => AgentClient.Connect(tile.Host, tile.Port, main.Settings.Key));
+                client = await Task.Run(() => main.OpenConnection(tile));
                 LoadDay();
             }
             catch (Exception ex)

@@ -39,7 +39,7 @@ enum SelfTest {
     static func run(_ args: [String]) -> Never {
         setvbuf(stdout, nil, _IOLBF, 0)
         guard args.count >= 4, let port = UInt16(args[1]), let udp = UInt16(args[2]) else {
-            print("usage: --selftest HOST PORT UDPPORT PASSWORD [--helper]")
+            print("usage: --selftest HOST PORT UDPPORT PASSWORD [--helper] [--hub-port N]")
             exit(2)
         }
         let host = args[0], password = args[3], withHelper = args.contains("--helper")
@@ -60,6 +60,35 @@ enum SelfTest {
         guard let c = client else { print("Cannot continue without a connection"); exit(1) }
 
         check("Ping") { try expect(try c.request(Msg("ping")).op == "pong", "no pong"); return "pong" }
+        if let i = args.firstIndex(of: "--hub-port"), i + 1 < args.count, let hubPort = UInt16(args[i + 1]) {
+            check("Computer on another Wi-Fi connects to the admin") {
+                let aid = c.agentId
+                try expect(Callback.isValidId(aid) && aid.hasPrefix("m-"), "id \(aid)")
+                try expect(!(c.hello.get("net") ?? "").isEmpty && c.hello.get("via") == "direct", "hello has no network")
+                let l = try StreamListener(port: hubPort, bindAddress: "127.0.0.1")
+                defer { l.close() }
+                let got = Box<StreamSocket?>(nil)
+                let done = DispatchSemaphore(value: 0)
+                Thread { got.value = try? l.accept(); done.signal() }.start()
+                // The agent waits longer between tries while nobody answers, so allow it up to 75 seconds.
+                guard done.wait(timeout: .now() + 75) == .success, let s = got.value else { throw Fail("it didn't connect") }
+                s.setTimeouts(receive: 10, send: 10)
+                guard let arrival = Callback.readPreamble(s) else { s.close(); throw Fail("bad first line") }
+                try expect(arrival.aid == aid && arrival.token == "-", "first line \(arrival.aid) \(arrival.token)")
+                let rc = try AgentClient.fromCallback(s, key: key)
+                defer { rc.close() }
+                try expect(rc.agentId == aid, "id differs")
+                try expect(rc.hello.get("via") == "callback", "via \(rc.hello.get("via") ?? "")")
+                try expect(rc.hello.get("net") == c.hello.get("net"), "network differs")
+                try expect(try rc.request(Msg("ping")).op == "pong", "no pong")
+                let status = try rc.request(Msg("status"), timeout: 15)
+                try expect(status.get("net") == c.hello.get("net"), "status has no network")
+                let h = try rc.request(Msg("hubs").set("list", "127.0.0.1:\(hubPort)"))
+                try expect(h.int("n") == 1, "hubs not taken")
+                rc.post(Msg("bye").set("retry", 10))
+                return "network \(NetInfo.range(rc.hello.get("net") ?? ""))" + ((rc.hello.get("wifi") ?? "").isEmpty ? "" : " (\(rc.hello.get("wifi")!))")
+            }
+        }
         check("PC details") {
             let m = try c.request(Msg("info"), timeout: 40)
             try expect(m.get("platform") == "macos", "platform")

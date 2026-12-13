@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Diagnostics;
 using System.IO;
 using System.Security.AccessControl;
@@ -120,6 +122,22 @@ namespace OfficeConnect.Agent
         }
 
         /// <summary>True when this PC already has an office password set.</summary>
+        /// <summary>The admin PC's address for a PC on another Wi-Fi (kept first; the admin app adds its own addresses later).</summary>
+        public static void AddAdminAddress(string address)
+        {
+            Directory.CreateDirectory(DataDir);
+            string file = AgentHelper.HubsFile(DataDir);
+            var old = File.Exists(file) ? File.ReadAllLines(file) : new string[0];
+            var list = Callback.CleanHubs(new[] { address }.Concat(old));
+            File.WriteAllLines(file, list.ToArray());
+        }
+
+        public static List<string> AdminAddresses()
+        {
+            try { string file = AgentHelper.HubsFile(DataDir); return File.Exists(file) ? Callback.CleanHubs(File.ReadAllLines(file)) : new List<string>(); }
+            catch { return new List<string>(); }
+        }
+
         public static bool HasKey { get { return File.Exists(ExistingKeyFile); } }
 
         /// <summary>
@@ -138,14 +156,16 @@ namespace OfficeConnect.Agent
         }
 
         /// <summary>Command-line install (scripts and remote deployment). Without --quiet it opens the setup window.</summary>
-        public static int Install(string password, string currentPassword, bool quiet)
+        public static int Install(string password, string currentPassword, bool quiet, string adminAddress = null)
         {
             if (!quiet) return SetupForm.Run(SetupForm.Mode.Install);
             if (!PasswordMatches(currentPassword, "change")) { Console.WriteLine("Not changed: the current office password is needed (--current-password)."); return 5; }
             if (password == null || password.Length < 8) { Console.WriteLine("Give the office password with --password (at least 8 characters)."); return 3; }
+            if (!string.IsNullOrEmpty(adminAddress) && Callback.CleanHubs(new[] { adminAddress }).Count == 0) { Console.WriteLine("--admin needs an address like 192.168.29.50."); return 3; }
             try
             {
                 bool fw = InstallCore(password, null);
+                if (!string.IsNullOrEmpty(adminAddress)) AddAdminAddress(adminAddress);
                 Console.WriteLine("Installed." + (fw ? "" : " The firewall rule could not be added."));
                 return 0;
             }

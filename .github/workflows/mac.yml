@@ -41,11 +41,11 @@ jobs:
           ADMIN="mac/.build/stage/OfficeSight Admin.app/Contents/MacOS/OfficeSight Admin"
           DATA="$RUNNER_TEMP/os-test"
           mkdir -p "$DATA"
-          "$AGENT" service --test --password Test-Pass-1234 --port 47910 --udp 47911 --data "$DATA" > "$DATA/service.log" 2>&1 &
+          "$AGENT" service --test --password Test-Pass-1234 --port 47910 --udp 47911 --hub 127.0.0.1:47912 --data "$DATA" > "$DATA/service.log" 2>&1 &
           SVC=$!
           sleep 3
           echo "--- without anyone signed in (no helper) ---"
-          "$ADMIN" --selftest 127.0.0.1 47910 47911 Test-Pass-1234
+          "$ADMIN" --selftest 127.0.0.1 47910 47911 Test-Pass-1234 --hub-port 47912
           "$AGENT" helper --test --socket "$DATA/helper.sock" > "$DATA/helper.log" 2>&1 &
           HLP=$!
           sleep 5

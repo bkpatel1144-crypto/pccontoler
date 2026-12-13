@@ -80,6 +80,30 @@ namespace OfficeConnect.Agent
         }
 
         /// <summary>MAC address of the adapter that reaches the office network, for Wake-on-LAN.</summary>
+        /// <summary>
+        /// This PC's own id: Windows' machine id plus a short hash of the computer name (so a copied disk image that
+        /// was renamed still counts as a different PC). It doesn't change when the PC moves to another Wi-Fi.
+        /// </summary>
+        public static string MachineId()
+        {
+            string name = Environment.MachineName.ToLowerInvariant();
+            string hash;
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                hash = string.Concat(sha.ComputeHash(Encoding.UTF8.GetBytes(name)).Take(4).Select(b => b.ToString("x2")));
+            try
+            {
+                using (var b = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, Environment.Is64BitOperatingSystem ? RegistryView.Registry64 : RegistryView.Default))
+                using (var k = b.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography"))
+                {
+                    string g = k == null ? null : k.GetValue("MachineGuid") as string;
+                    if (!string.IsNullOrEmpty(g) && Callback.IsValidId(g)) return "w-" + g.ToLowerInvariant() + "-" + hash;
+                }
+            }
+            catch { }
+            string mac = PrimaryMac().Replace(":", "");
+            return "w-" + (mac.Length > 0 ? mac : "pc") + "-" + hash;
+        }
+
         public static string PrimaryMac()
         {
             try

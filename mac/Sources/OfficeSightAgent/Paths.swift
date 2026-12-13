@@ -126,6 +126,20 @@ enum Scripts {
         """
     }
 
+    /// Adds an admin address for a Mac on another Wi-Fi (newest first). The service reads the file every few seconds.
+    /// `address` has been through Callback.cleanHubs, so it only holds letters, digits, dots, dashes and one colon.
+    static func addHub(_ address: String) -> String {
+        """
+        #!/bin/sh
+        DATA=\(q(Paths.dataDir))
+        [ -d "$DATA" ] || exit 14
+        F="$DATA/hubs.txt"
+        { printf '%s\\n' \(q(address)); [ -f "$F" ] && cat "$F"; } > "$F.new" || exit 11
+        mv "$F.new" "$F" && chmod 644 "$F" || exit 11
+        exit 0
+        """
+    }
+
     /// Uninstall. `verifyFile` holds the key of the office password typed in the setup window.
     static func uninstall(verifyFile: String, uid: uid_t, userName: String) -> String {
         """

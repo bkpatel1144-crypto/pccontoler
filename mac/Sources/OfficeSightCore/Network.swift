@@ -52,10 +52,17 @@ public struct KnownPc: Equatable {
     public var mac = ""
     public var group = ""
     public var lastSeen: Date?
+    public var aid = ""     // the computer's own id, from its hello
+    public var net = ""     // its network, like 192.168.0.x
+    public var wifi = ""    // its Wi-Fi name, when it could tell
+    public var ip = ""      // its own address on that network
 
     public init(host: String, port: UInt16 = Const.tcpPort) { self.host = host; self.port = port }
 
     public var isMac: Bool { platform == "macos" }
+    /// On another network: it connects to the admin app, never the other way round.
+    public var isCallback: Bool { host.hasPrefix(KnownPc.callbackPrefix) }
+    public static let callbackPrefix = "id:"
 
     static let dateFormat: DateFormatter = {
         let f = DateFormatter()
@@ -68,7 +75,7 @@ public struct KnownPc: Equatable {
 
     public func toLine() -> String {
         [host, String(port), KnownPc.clean(machine), platform, mac, KnownPc.clean(group),
-         lastSeen.map { KnownPc.dateFormat.string(from: $0) } ?? "0001-01-01 00:00"].joined(separator: "\t")
+         lastSeen.map { KnownPc.dateFormat.string(from: $0) } ?? "0001-01-01 00:00", KnownPc.clean(aid), KnownPc.clean(net), KnownPc.clean(wifi), KnownPc.clean(ip)].joined(separator: "\t")
     }
 
     public static func fromLine(_ line: String) -> KnownPc? {
@@ -80,6 +87,10 @@ public struct KnownPc: Equatable {
         if p.count > 4 { k.mac = p[4] }
         if p.count > 5 { k.group = p[5] }
         if p.count > 6, let d = dateFormat.date(from: p[6]), d.timeIntervalSince1970 > 0 { k.lastSeen = d }
+        if p.count > 7 { k.aid = p[7] }
+        if p.count > 8 { k.net = p[8] }
+        if p.count > 9 { k.wifi = p[9] }
+        if p.count > 10 { k.ip = p[10] }
         return k
     }
 }

@@ -182,7 +182,7 @@ final class SetupController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         field("Office password", password, placeholder: "Needed to change or remove OfficeSight")
         addStatus()
         buttons([("Repair or update", #selector(repair), !running()), ("Change password…", #selector(startChange), false),
-                 ("Remove…", #selector(remove), false)])
+                 ("Other Wi-Fi…", #selector(otherWifi), false), ("Remove…", #selector(remove), false)])
         permissionsBlock()
         window.initialFirstResponder = password
         fit()
@@ -206,9 +206,10 @@ final class SetupController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func showDone(_ title: String) {
         clear()
-        header(title, "This Mac now shows up in your administrator's OfficeSight app.")
+        header(title, "This Mac shows up in your administrator's OfficeSight app when both use the same Wi-Fi. On a different Wi-Fi, choose Other Wi-Fi and type the admin computer's address.")
         permissionsBlock()
-        buttons([("Done", #selector(quit), true)])
+        addStatus()
+        buttons([("Done", #selector(quit), true), ("Other Wi-Fi…", #selector(otherWifi), false)])
         fit()
     }
 
@@ -287,6 +288,30 @@ final class SetupController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func open(_ s: String) { if let u = URL(string: s) { NSWorkspace.shared.open(u) } }
+
+    /// For a Mac on a different Wi-Fi from the admin computer: it connects to the admin computer's address instead.
+    @objc private func otherWifi() {
+        let a = NSAlert()
+        a.messageText = "Connect to an admin computer on another Wi-Fi"
+        a.informativeText = "When this Mac and the admin computer use different Wi-Fi networks, this Mac connects to the admin computer by its address. " +
+            "The admin app shows the address under Settings › Computers on other Wi-Fi."
+        let f = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        f.placeholderString = "For example 192.168.29.50"
+        a.accessoryView = f
+        a.addButton(withTitle: "Save")
+        a.addButton(withTitle: "Cancel")
+        a.window.initialFirstResponder = f
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        guard let address = Callback.cleanHubs([f.stringValue]).first else {
+            return setStatus("Type the admin computer's address like 192.168.29.50.", error: true)
+        }
+        setStatus("Saving… macOS asks for this Mac's administrator password.")
+        withTemp { dir in
+            let r = try runAsAdmin(Scripts.addHub(address), dir: dir)
+            if r == 0 { setStatus("Saved. This Mac now connects to \(address) and shows up there within a minute.") }
+            else { setStatus(message(for: r), error: true) }
+        }
+    }
 
     @objc private func quit() { NSApp.terminate(nil) }
     @objc private func back() { showInstalled() }
@@ -377,6 +402,7 @@ final class SetupController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case 10: return "The app couldn't be copied to the Applications folder."
         case 11: return "The office password couldn't be saved."
         case 12, 13: return "OfficeSight couldn't be started. Restart the Mac and try again."
+        case 14: return "OfficeSight isn't set up on this Mac yet. Install it first."
         default: return "Something went wrong (code \(code)). Restart the Mac and try again."
         }
     }

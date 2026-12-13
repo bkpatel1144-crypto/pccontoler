@@ -20,13 +20,20 @@ namespace OfficeConnect.Admin
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
-            // Test options: --data DIR (settings folder), --password X (not saved), --add host:port, --udp N, --snapshot DIR
+            // Test options: --data DIR (settings folder), --password X (not saved), --add host:port, --udp N, --snapshot DIR,
+            //               --callback-port N, --callback-bind IP
             string data = Arg(args, "--data");
             string password = Arg(args, "--password");
             string add = Arg(args, "--add");
             string snapshot = Arg(args, "--snapshot");
             int udp;
             if (!int.TryParse(Arg(args, "--udp"), out udp)) udp = Const.UdpPort;
+            // Computers on other Wi-Fi connect here. Tests use their own port on this PC only (no firewall question).
+            int cbPort;
+            if (int.TryParse(Arg(args, "--callback-port"), out cbPort) && cbPort > 0 && cbPort < 65536) CallbackServer.Port = cbPort;
+            System.Net.IPAddress cbBind;
+            if (System.Net.IPAddress.TryParse(Arg(args, "--callback-bind") ?? "", out cbBind)) CallbackServer.BindAddress = cbBind;
+            else if (snapshot != null) CallbackServer.BindAddress = System.Net.IPAddress.Loopback;
 
             bool created;
             using (var single = new Mutex(true, "Local\\OfficeSightAdmin" + (snapshot != null ? "Test" : ""), out created))

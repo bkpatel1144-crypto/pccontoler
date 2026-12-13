@@ -70,13 +70,20 @@ namespace OfficeConnect
         public string Mac = "";
         public string Group = "";
         public DateTime LastSeen;
+        public string Aid = "";     // the computer's own id, from its hello
+        public string Net = "";     // its network, like 192.168.0.x
+        public string Wifi = "";    // its Wi-Fi name, when it could tell
+        public string Ip = "";      // its own address on that network
 
         public bool IsMac { get { return Platform == "macos"; } }
+        /// <summary>On another network: it connects to the admin app, never the other way round.</summary>
+        public bool IsCallback { get { return Host != null && Host.StartsWith(CallbackPrefix, StringComparison.Ordinal); } }
+        public const string CallbackPrefix = "id:";
 
         public string ToLine()
         {
             return string.Join("\t", Host, Port.ToString(CultureInfo.InvariantCulture), Clean(Machine), Platform, Mac, Clean(Group),
-                LastSeen.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
+                LastSeen.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), Clean(Aid), Clean(Net), Clean(Wifi), Clean(Ip));
         }
 
         public static KnownPc FromLine(string line)
@@ -88,6 +95,10 @@ namespace OfficeConnect
             var k = new KnownPc { Host = p[0], Port = port, Machine = p[2], Platform = p[3] == "macos" ? "macos" : "windows", Mac = p[4], Group = p[5] };
             DateTime seen;
             if (p.Length > 6 && DateTime.TryParseExact(p[6], "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out seen)) k.LastSeen = seen;
+            if (p.Length > 7) k.Aid = p[7];
+            if (p.Length > 8) k.Net = p[8];
+            if (p.Length > 9) k.Wifi = p[9];
+            if (p.Length > 10) k.Ip = p[10];
             return string.IsNullOrEmpty(k.Host) ? null : k;
         }
 
@@ -483,6 +494,264 @@ namespace OfficeConnect
                 return n == ip ? null : n;
             }
             catch { return null; }
+        }
+    }
+}
+
+namespace OfficeConnect
+{
+    /// <summary>Which network a computer is on: its address, the network (like 192.168.0.x) and the Wi-Fi name.</summary>
+    public sealed class NetInfo
+    {
+        public string Ip = "", Net = "", Wifi = "";
+
+        static readonly object cacheLock = new object();
+        static NetInfo cached;
+        static DateTime cachedAt;
+
+        /// <summary>The network this computer reaches the internet through (cached for a minute).</summary>
+        public static NetInfo Current()
+        {
+            lock (cacheLock)
+            {
+                if (cached != null && (DateTime.UtcNow - cachedAt).TotalSeconds < 60) return cached;
+            }
+            var n = Detect();
+            lock (cacheLock) { cached = n; cachedAt = DateTime.UtcNow; }
+            return n;
+        }
+
+        static NetInfo Detect()
+        {
+            var n = new NetInfo();
+            try
+            {
+                NetworkInterface best = null;
+                UnicastIPAddressInformation bestAddr = null;
+                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback ||
+                        ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
+                    var props = ni.GetIPProperties();
+                    bool hasGateway = props.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any));
+                    var ua = props.UnicastAddresses.FirstOrDefault(a => a.Address.AddressFamily == AddressFamily.InterNetwork &&
+                        a.IPv4Mask != null && !a.Address.ToString().StartsWith("169.254."));
+                    if (ua == null) continue;
+                    if (best == null || (hasGateway && !BestHasGateway(best)))
+                    {
+                        best = ni;
+                        bestAddr = ua;
+                    }
+                }
+                if (best != null)
+                {
+                    n.Ip = bestAddr.Address.ToString();
+                    n.Net = Label(bestAddr.Address, bestAddr.IPv4Mask);
+                    var gw = best.GetIPProperties().GatewayAddresses.Select(g => g.Address)
+                        .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !a.Equals(IPAddress.Any));
+                    string tag = gw != null ? RouterTag(GatewayMac(gw)) : "";
+                    if (tag.Length > 0) n.Net += "#" + tag;
+                    if (best.NetworkInterfaceType == NetworkInterfaceType.Wireless80211) n.Wifi = WifiName(best.Name);
+                }
+            }
+            catch { }
+            return n;
+        }
+
+        /// <summary>Two routers often hand out the same addresses (192.168.0.x). A short code from the router's
+        /// hardware address tells them apart: the network key is "192.168.0.x#a1b2c3". Same formula on the Mac.</summary>
+        public static string RouterTag(string mac)
+        {
+            string hex = new string((mac ?? "").Where(Uri.IsHexDigit).ToArray()).ToLowerInvariant();
+            if (hex.Length != 12 || hex == "000000000000" || hex == "ffffffffffff") return "";
+            using (var h = new System.Security.Cryptography.HMACSHA256(Encoding.UTF8.GetBytes("officesight-router")))
+            {
+                var d = h.ComputeHash(Encoding.UTF8.GetBytes(hex));
+                return d[0].ToString("x2") + d[1].ToString("x2") + d[2].ToString("x2");
+            }
+        }
+
+        /// <summary>The network range part of a key, for showing: "192.168.0.x#a1b2c3" gives "192.168.0.x".</summary>
+        public static string Range(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return "";
+            int i = key.IndexOf('#');
+            return i < 0 ? key : key.Substring(0, i);
+        }
+
+        [DllImport("iphlpapi.dll")]
+        static extern int SendARP(uint destIp, uint srcIp, byte[] mac, ref uint macLen);
+
+        static string GatewayMac(IPAddress gw)
+        {
+            try
+            {
+                var mac = new byte[6];
+                uint len = 6;
+                if (SendARP(BitConverter.ToUInt32(gw.GetAddressBytes(), 0), 0, mac, ref len) != 0 || len != 6) return "";
+                return BitConverter.ToString(mac);
+            }
+            catch { return ""; }
+        }
+
+        static bool BestHasGateway(NetworkInterface ni)
+        {
+            try { return ni.GetIPProperties().GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any)); }
+            catch { return false; }
+        }
+
+        /// <summary>192.168.0.x for the usual home and office networks, otherwise 10.1.0.0/16.</summary>
+        public static string Label(IPAddress ip, IPAddress mask)
+        {
+            byte[] a = ip.GetAddressBytes(), m = mask.GetAddressBytes();
+            if (a.Length != 4 || m.Length != 4) return "";
+            int prefix = 0;
+            foreach (var b in m) for (int i = 7; i >= 0; i--) if ((b >> i & 1) == 1) prefix++;
+            if (prefix == 24) return a[0] + "." + a[1] + "." + a[2] + ".x";
+            var net = new byte[4];
+            for (int i = 0; i < 4; i++) net[i] = (byte)(a[i] & m[i]);
+            return string.Join(".", net) + "/" + prefix;
+        }
+
+        /// <summary>Every network label this computer is on (the admin PC may be on more than one).</summary>
+        public static List<string> AllLabels()
+        {
+            var list = new List<string>();
+            try
+            {
+                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                    foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                        if (ua.Address.AddressFamily == AddressFamily.InterNetwork && ua.IPv4Mask != null && !ua.Address.ToString().StartsWith("169.254."))
+                            list.Add(Label(ua.Address, ua.IPv4Mask));
+                }
+            }
+            catch { }
+            return list.Distinct().ToList();
+        }
+
+        /// <summary>This computer's own IPv4 addresses (not loopback or self-assigned ones).</summary>
+        public static List<string> Addresses()
+        {
+            var list = new List<string>();
+            try
+            {
+                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                    foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                        if (ua.Address.AddressFamily == AddressFamily.InterNetwork && !ua.Address.ToString().StartsWith("169.254."))
+                            list.Add(ua.Address.ToString());
+                }
+            }
+            catch { }
+            return list.Distinct().ToList();
+        }
+
+        /// <summary>The Wi-Fi name, read from "netsh wlan show interfaces". Empty when Windows won't tell (location turned off).</summary>
+        static string WifiName(string adapterName)
+        {
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo("netsh", "wlan show interfaces")
+                {
+                    UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8
+                };
+                using (var p = System.Diagnostics.Process.Start(psi))
+                {
+                    string text = p.StandardOutput.ReadToEnd();
+                    p.WaitForExit(3000);
+                    string currentName = null, ssid = null, first = null;
+                    foreach (var raw in text.Split('\n'))
+                    {
+                        int c = raw.IndexOf(':');
+                        if (c < 0) continue;
+                        string k = raw.Substring(0, c).Trim(), v = raw.Substring(c + 1).Trim();
+                        if (k == "Name") { currentName = v; continue; }
+                        if (k != "SSID" || v.Length == 0) continue;
+                        if (first == null) first = v;
+                        if (currentName != null && string.Equals(currentName, adapterName, StringComparison.OrdinalIgnoreCase)) ssid = v;
+                    }
+                    return (ssid ?? first ?? "").Replace('\t', ' ');
+                }
+            }
+            catch { return ""; }
+        }
+    }
+
+    /// <summary>
+    /// Computers on another network (behind a second router) can't be reached by the admin app, but they can reach it.
+    /// They open a connection to the admin's callback port and say who they are in one plain line:
+    /// "OCREV1 &lt;agent id&gt; &lt;token&gt;\n" (token "-" for the main connection, or the token of a "dial" request).
+    /// Then the normal handshake runs with the admin in the client role, so the office password still protects everything.
+    /// </summary>
+    public static class Callback
+    {
+        public const string Magic = "OCREV1";
+        static readonly System.Text.RegularExpressions.Regex IdOk = new System.Text.RegularExpressions.Regex(@"^[A-Za-z0-9_.:-]{1,64}$");
+
+        public static byte[] Preamble(string aid, string token)
+        {
+            return Encoding.ASCII.GetBytes(Magic + " " + aid + " " + token + "\n");
+        }
+
+        public static bool ReadPreamble(Stream s, out string aid, out string token)
+        {
+            aid = token = null;
+            var sb = new StringBuilder();
+            while (sb.Length < 160)
+            {
+                int b = s.ReadByte();
+                if (b < 0) return false;
+                if (b == '\n') break;
+                sb.Append((char)b);
+            }
+            var p = sb.ToString().Split(' ');
+            if (p.Length != 3 || p[0] != Magic || !IdOk.IsMatch(p[1]) || !IdOk.IsMatch(p[2])) return false;
+            aid = p[1];
+            token = p[2];
+            return true;
+        }
+
+        public static bool IsValidId(string s) { return s != null && IdOk.IsMatch(s); }
+
+        /// <summary>"192.168.29.50" or "192.168.29.50:47812" or "office-pc.local" → host and port.</summary>
+        public static bool ParseHub(string text, out string host, out int port)
+        {
+            host = null;
+            port = Const.CallbackPort;
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            string t = text.Trim();
+            int c = t.LastIndexOf(':');
+            if (c > 0 && t.IndexOf(':') == c)
+            {
+                int p;
+                if (!int.TryParse(t.Substring(c + 1), out p) || p <= 0 || p > 65535) return false;
+                port = p;
+                t = t.Substring(0, c);
+            }
+            if (t.Length == 0 || t.Length > 253) return false;
+            foreach (char ch in t) if (!(char.IsLetterOrDigit(ch) || ch == '.' || ch == '-')) return false;
+            host = t;
+            return true;
+        }
+
+        /// <summary>Valid, de-duplicated "host:port" entries, newest first, at most eight.</summary>
+        public static List<string> CleanHubs(IEnumerable<string> items)
+        {
+            var list = new List<string>();
+            foreach (var raw in items ?? new string[0])
+            {
+                foreach (var part in (raw ?? "").Split(new[] { ',', ';', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string h; int p;
+                    if (!ParseHub(part, out h, out p)) continue;
+                    string norm = h.ToLowerInvariant() + ":" + p.ToString(CultureInfo.InvariantCulture);
+                    if (!list.Contains(norm)) list.Add(norm);
+                }
+            }
+            return list.Take(8).ToList();
         }
     }
 }

@@ -37,7 +37,7 @@ namespace OfficeConnect.Agent
                         return RunHelper(args, password);
                     case "--install":
                         if (!Installer.IsAdmin()) return Elevate(string.Join(" ", Quote(args)), quiet);
-                        return Installer.Install(password, Arg(args, "--current-password"), quiet);
+                        return Installer.Install(password, Arg(args, "--current-password"), quiet, Arg(args, "--admin"));
                     case "--uninstall":
                         if (!Installer.IsAdmin()) return Elevate(string.Join(" ", Quote(args)), quiet);
                         return Installer.Uninstall(password, quiet);
@@ -50,7 +50,7 @@ namespace OfficeConnect.Agent
                         return SetupForm.Run(SetupForm.Mode.Auto);
                     default:
                         Ask.Info(null, "OfficeSight agent",
-                            "Double-click to set up, change the password or remove.\n\nFor scripts:\n  --install --password NEW [--current-password OLD] --quiet\n  --uninstall --password X --quiet");
+                            "Double-click to set up, change the password or remove.\n\nFor scripts:\n  --install --password NEW [--current-password OLD] [--admin ADDRESS] --quiet\n  (--admin: the admin PC's address, only when this PC is on another Wi-Fi)\n  --uninstall --password X --quiet");
                         return 1;
                 }
             }
@@ -99,7 +99,8 @@ namespace OfficeConnect.Agent
             using (var m = new Mutex(true, "Local\\OfficeSightHelper" + (test ? "Test" : ""), out created))
             {
                 if (!created) return 0;
-                new AgentHelper(key, tcp, udp, addr, audit, dataDir, !test).Run();
+                string hub = Arg(args, "--hub");
+                new AgentHelper(key, tcp, udp, addr, audit, dataDir, !test, hub == null ? null : new[] { hub }).Run();
             }
             return 0;
         }

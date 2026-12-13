@@ -86,6 +86,24 @@ struct SidebarView: View {
                     if loose > 0 { row("Not in a group", "tag.slash", count: "\(loose)").tag(SidebarItem.ungrouped) }
                 }
             }
+            if model.showNetworks {
+                Section("Networks") {
+                    ForEach(model.networks, id: \.self) { n in
+                        let members = model.computers.filter { $0.known.net == n }
+                        DisclosureGroup {
+                            ForEach(members) { c in ComputerRow(computer: c).tag(SidebarItem.computer(c.id)) }
+                        } label: {
+                            row(model.networkName(n), "wifi",
+                                count: "\(members.filter { $0.state == .online }.count)/\(members.count)")
+                                .tag(SidebarItem.network(n))
+                                .contextMenu {
+                                    Button("Rename Network…") { UIState.shared.sheet = .network(n) }
+                                    Button("Computers on Other Wi-Fi…") { UIState.shared.sheet = .otherWifi }
+                                }
+                        }
+                    }
+                }
+            }
             Section("Without OfficeSight") {
                 let others = model.otherDevices
                 DisclosureGroup(isExpanded: $otherOpen) {

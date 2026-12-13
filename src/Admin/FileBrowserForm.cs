@@ -116,7 +116,7 @@ namespace OfficeConnect.Admin
             SetBusy(true, "Connecting to " + tile.DisplayName + "…");
             try
             {
-                client = await Task.Run(() => AgentClient.Connect(tile.Host, tile.Port, main.Settings.Key));
+                client = await Task.Run(() => main.OpenConnection(tile));
                 var p = await Task.Run(() => client.Request(new Msg("paths")));
                 desktop = Empty(p.Get("desktop"));
                 fromAdmin = Empty(p.Get("fromAdmin"));
@@ -337,7 +337,7 @@ namespace OfficeConnect.Admin
                 try
                 {
                     label.Text = "Connecting to " + tile.DisplayName + "…";
-                    c = await Task.Run(() => AgentClient.Connect(tile.Host, tile.Port, main.Settings.Key));
+                    c = await Task.Run(() => main.OpenConnection(tile));
                     var p = await Task.Run(() => c.Request(new Msg("paths")));
                     string dest = p.Get("fromAdmin");
                     if (string.IsNullOrEmpty(dest)) throw new InvalidOperationException("nobody is signed in");

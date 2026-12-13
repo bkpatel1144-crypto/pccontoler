@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
@@ -42,7 +43,14 @@ namespace OfficeConnect.Agent
         string primaryMac;
         static readonly System.Text.RegularExpressions.Regex DateOk = new System.Text.RegularExpressions.Regex(@"^\d{4}-\d{2}-\d{2}$");
 
-        public AgentHelper(byte[] key, int tcpPort, int udpPort, IPAddress bindAddress, AuditLog audit, string dataDir, bool machineWide)
+        // Computers on another Wi-Fi network: admin apps this PC connects out to ("hubs", host:port).
+        sealed class HubState { public bool Active; public DateTime NextTry; public DateTime ByeUntil; public int Failures; }
+        readonly List<string> cmdHubs;
+        readonly Dictionary<string, HubState> hubStates = new Dictionary<string, HubState>();
+        readonly Dictionary<int, string> connHubs = new Dictionary<int, string>();
+        string agentId;
+
+        public AgentHelper(byte[] key, int tcpPort, int udpPort, IPAddress bindAddress, AuditLog audit, string dataDir, bool machineWide, IEnumerable<string> hubs = null)
         {
             this.key = key;
             this.tcpPort = tcpPort;
@@ -51,7 +59,11 @@ namespace OfficeConnect.Agent
             this.audit = audit;
             this.dataDir = dataDir;
             this.machineWide = machineWide;
+            cmdHubs = Callback.CleanHubs(hubs);
         }
+
+        string AgentId { get { return agentId ?? (agentId = Inventory.MachineId()); } }
+        public static string HubsFile(string dir) { return Path.Combine(dir, "hubs.txt"); }
 
         public void Run()
         {
@@ -70,6 +82,7 @@ namespace OfficeConnect.Agent
             shots.Start();
             StartThread(ListenLoop, "listen");
             StartThread(DiscoveryLoop, "discovery");
+            StartThread(CallbackLoop, "callback");
             StartThread(Housekeeping, "housekeeping");
             Application.Run(ui.Context);
         }
@@ -200,7 +213,90 @@ namespace OfficeConnect.Agent
             }
         }
 
-        void HandleClient(TcpClient c)
+        // ---------- computers on another Wi-Fi: connect out to the admin app ----------
+
+        /// <summary>Keeps one connection open to every admin app this PC knows about (see <see cref="Callback"/>).</summary>
+        void CallbackLoop()
+        {
+            while (true)
+            {
+                try
+                {
+                    foreach (var hub in Hubs())
+                    {
+                        lock (hubStates)
+                        {
+                            HubState s;
+                            if (!hubStates.TryGetValue(hub, out s)) hubStates[hub] = s = new HubState();
+                            if (s.Active || DateTime.UtcNow < s.NextTry) continue;
+                            s.Active = true;
+                        }
+                        string h = hub;
+                        StartThread(() => CallHub(h, "-"), "callback " + h);
+                    }
+                }
+                catch { }
+                Thread.Sleep(2000);
+            }
+        }
+
+        /// <summary>Admin addresses from setup (hubs.txt), the ones admin apps sent, and --hub for tests.</summary>
+        List<string> Hubs()
+        {
+            var list = new List<string>(cmdHubs);
+            try { if (File.Exists(HubsFile(dataDir))) list.AddRange(File.ReadAllLines(HubsFile(dataDir))); } catch { }
+            return Callback.CleanHubs(list);
+        }
+
+        /// <summary>Opens a connection to an admin app and then serves it exactly like one the admin opened.</summary>
+        void CallHub(string hub, string token)
+        {
+            bool main = token == "-";
+            bool served = false;
+            try
+            {
+                string host; int port;
+                if (!Callback.ParseHub(hub, out host, out port)) return;
+                var c = new TcpClient();
+                try
+                {
+                    var ar = c.BeginConnect(host, port, null, null);
+                    if (!ar.AsyncWaitHandle.WaitOne(5000)) throw new TimeoutException();
+                    c.EndConnect(ar);
+                    c.SendTimeout = 10000;
+                    byte[] pre = Callback.Preamble(AgentId, token);
+                    c.GetStream().Write(pre, 0, pre.Length);
+                }
+                catch { c.Close(); throw; }
+                if (Interlocked.Increment(ref openConnections) > 40)
+                {
+                    Interlocked.Decrement(ref openConnections);
+                    c.Close();
+                    return;
+                }
+                served = HandleClient(c, hub);
+            }
+            catch { }
+            finally
+            {
+                if (main)
+                    lock (hubStates)
+                    {
+                        HubState s;
+                        if (hubStates.TryGetValue(hub, out s))
+                        {
+                            s.Active = false;
+                            if (served) s.Failures = 0; else s.Failures = Math.Min(s.Failures + 1, 6);
+                            // Quick retry after a dropped connection; slower and slower while the admin can't be reached.
+                            double wait = served ? 3 : Math.Min(60, 5 * Math.Pow(2, s.Failures - 1));
+                            s.NextTry = DateTime.UtcNow.AddSeconds(wait);
+                            if (s.ByeUntil > s.NextTry) s.NextTry = s.ByeUntil;
+                        }
+                    }
+            }
+        }
+
+        bool HandleClient(TcpClient c, string hub = null)
         {
             int connId = Interlocked.Increment(ref connCounter);
             string ip = "?";
@@ -209,16 +305,18 @@ namespace OfficeConnect.Agent
             try
             {
                 ip = ((IPEndPoint)c.Client.RemoteEndPoint).Address.ToString();
+                if (hub != null) lock (connHubs) connHubs[connId] = hub;
                 try { ch = SecureChannel.Accept(c, key); }
                 catch (AuthException)
                 {
-                    audit.Write("Refused a connection from " + ip + " (wrong office password)");
+                    audit.Write((hub != null ? "The admin app at " + hub : "A connection from " + ip) + " uses a different office password");
                     Thread.Sleep(2000);
-                    return;
+                    return false;
                 }
 
                 var u = User();
                 var vs = SystemInformation.VirtualScreen;
+                var net = NetInfo.Current();
                 ch.Send(new Msg("hello")
                     .Set("machine", Environment.MachineName)
                     .Set("user", u.DisplayName)
@@ -228,9 +326,15 @@ namespace OfficeConnect.Agent
                     .Set("v", Const.Version)
                     .Set("sw", vs.Width)
                     .Set("sh", vs.Height)
-                    .Set("pv", rules.Current.Version));
+                    .Set("pv", rules.Current.Version)
+                    .Set("aid", AgentId)
+                    .Set("ip", net.Ip)
+                    .Set("net", net.Net)
+                    .Set("wifi", net.Wifi)
+                    .Set("via", hub != null ? "callback" : "direct"));
                 Interlocked.Increment(ref adminConnections);
                 authenticated = true;
+                if (hub != null) audit.Write("Connected to the admin app at " + hub);
 
                 while (true)
                 {
@@ -253,7 +357,16 @@ namespace OfficeConnect.Agent
                 if (authenticated) Interlocked.Decrement(ref adminConnections);
                 if (ch != null) ch.Dispose(); else try { c.Close(); } catch { }
                 Interlocked.Decrement(ref openConnections);
+                lock (connHubs) connHubs.Remove(connId);
             }
+            return authenticated;
+        }
+
+        string HubOf(int connId)
+        {
+            string hub;
+            lock (connHubs) connHubs.TryGetValue(connId, out hub);
+            return hub;
         }
 
         Msg Handle(Msg m, int connId, string ip)
@@ -286,6 +399,8 @@ namespace OfficeConnect.Agent
                             .Set("user", User().DisplayName)
                             .Set("inbox", waiting)
                             .Set("alerts", alertCount);
+                        var net = NetInfo.Current();
+                        r.Set("ip", net.Ip).Set("net", net.Net).Set("wifi", net.Wifi);
                         r.Body = jpg;
                         return r;
                     }
@@ -416,6 +531,55 @@ namespace OfficeConnect.Agent
 
                 case "outdone":
                     return OutboxDone(m, ip);
+
+                case "hubs":
+                    {
+                        // The admin app's own addresses: remembered so this PC can still reach it from another Wi-Fi.
+                        var sent = Callback.CleanHubs(new[] { m.Get("list") ?? "" });
+                        if (sent.Count > 0)
+                        {
+                            var old = new List<string>();
+                            try { if (File.Exists(HubsFile(dataDir))) old.AddRange(File.ReadAllLines(HubsFile(dataDir))); } catch { }
+                            var merged = Callback.CleanHubs(sent.Concat(old));
+                            if (!merged.SequenceEqual(Callback.CleanHubs(old)))
+                                try { File.WriteAllLines(HubsFile(dataDir), merged.ToArray()); } catch { }
+                        }
+                        return new Msg("ok").Set("n", sent.Count);
+                    }
+
+                case "dial":
+                    {
+                        // The admin app wants another connection (a viewer or file window) to this PC on another Wi-Fi.
+                        string hub = HubOf(connId);
+                        if (hub == null) throw new InvalidOperationException("Only computers that connect to the admin app can do this.");
+                        string token = m.Get("token");
+                        if (!Callback.IsValidId(token) || token == "-") throw new ArgumentException("Bad request");
+                        StartThread(() => CallHub(hub, token), "dial");
+                        return new Msg("ok");
+                    }
+
+                case "bye":
+                    {
+                        // The admin app already reaches this PC directly; try again later instead of right away.
+                        string hub = HubOf(connId);
+                        if (hub != null)
+                            lock (hubStates)
+                            {
+                                HubState s;
+                                if (hubStates.TryGetValue(hub, out s)) s.ByeUntil = DateTime.UtcNow.AddSeconds(Clamp(m.GetInt("retry", 120), 10, 900));
+                            }
+                        return null;
+                    }
+
+                case "wol":
+                    {
+                        // Wake another computer on this PC's network (the admin is on a different one).
+                        string mac = m.Get("mac") ?? "";
+                        if (!WakeOnLan.IsValid(mac)) throw new ArgumentException("That isn't a network (MAC) address.");
+                        WakeOnLan.Send(mac, m.Get("ip"));
+                        audit.Write("Sent a wake-up to " + mac + " for the admin (" + ip + ")");
+                        return new Msg("ok");
+                    }
 
                 default:
                     throw new InvalidOperationException("Unknown command: " + m.Op);

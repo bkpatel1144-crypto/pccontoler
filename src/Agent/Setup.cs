@@ -52,6 +52,7 @@ namespace OfficeConnect.Agent
         }
 
         internal void PreviewDone() { Done(true); }
+        internal void PreviewOtherWifi() { installedWith = "preview"; BuildAdminAddress(); }
 
         // ---------- install ----------
 
@@ -97,8 +98,11 @@ namespace OfficeConnect.Agent
             AddControl(card, Sp.X16);
         }
 
+        string installedWith;   // the password just used, so "Other Wi-Fi…" right after setup doesn't ask again
+
         void RunInstall(string password)
         {
+            installedWith = password;
             ResetContent();
             AddHeading("Setting up…", Ico.Pc, Status.Info);
             var steps = AddControl(new StepList("Copying the app", "Saving the office password", "Allowing it through Windows Firewall", "Starting it now and with Windows"), Sp.X16);
@@ -126,10 +130,11 @@ namespace OfficeConnect.Agent
             ControlBox = true;
             ResetContent();
             AddHeading("This PC is set up", Ico.Check, Status.Success);
-            AddText("It shows up in the admin app within a minute, as long as both PCs are on the same Wi-Fi or network. " +
-                    "It starts by itself every time this PC starts.");
+            AddText("It shows up in the admin app within a minute when both PCs use the same Wi-Fi. It starts by itself every time this PC starts.");
+            AddText("Is the admin PC on a different Wi-Fi? Choose Other Wi-Fi and type the admin PC's address.", true, Theme.Small);
             if (!firewallOk)
                 AddText("Windows Firewall didn't accept the rule. If the admin app can't reach this PC, allow “" + Const.Product + "” in Windows Security › Firewall.", false);
+            AddAction("Other Wi-Fi…", ButtonKind.Tonal, DialogResult.None, delegate { BuildAdminAddress(); });
             var close = AddAction("Done", ButtonKind.Tinted, DialogResult.OK, delegate { Close(); });
             AcceptButton = close;
             CancelButton = close;
@@ -161,6 +166,7 @@ namespace OfficeConnect.Agent
             chip.Width = TextRenderer.MeasureText(chip.Text, Theme.Label).Width + Sp.X24;
             AddText("Version " + Const.Version + ". The administrator's permission (the office password) is needed to change or remove it.");
             AddAction(running ? "Change password" : "Repair", ButtonKind.Tinted, DialogResult.None, delegate { BuildChangePassword(running); });
+            AddAction("Other Wi-Fi…", ButtonKind.Tonal, DialogResult.None, delegate { BuildAdminAddress(); });
             AddAction("Remove…", ButtonKind.Tonal, DialogResult.None, delegate { ResetContent(); BuildRemove(); FinishContent(); });
             AddAction("Close", ButtonKind.Tonal, DialogResult.Cancel, delegate { Close(); });
         }
@@ -183,6 +189,37 @@ namespace OfficeConnect.Agent
             AddAction("Back", ButtonKind.Tonal, DialogResult.None, delegate { ResetContent(); BuildManage(); FinishContent(); });
             FinishContent();
             current.Box.Focus();
+        }
+
+        /// <summary>For a PC on a different Wi-Fi from the admin PC: it connects to the admin PC's address instead.</summary>
+        void BuildAdminAddress()
+        {
+            ResetContent();
+            AddHeading("Connect to an admin PC on another Wi-Fi", Ico.Wifi, Status.Info);
+            AddText("When this PC and the admin PC use different Wi-Fi networks, this PC connects to the admin PC by its address. " +
+                    "The admin app shows the address under Settings › Computers on other Wi-Fi.");
+            var known = Installer.AdminAddresses();
+            if (known.Count > 0) AddText("Saved now: " + string.Join(", ", known), true, Theme.Small);
+            TextField pw = installedWith == null ? AddField("Office password (your administrator's permission)", new TextField(false, true)) : null;
+            var admin = AddField("Admin PC's address, like 192.168.29.50", new TextField());
+            AddAction("Save", ButtonKind.Tinted, DialogResult.None, delegate
+            {
+                if (pw != null && !Installer.PasswordMatches(pw.Text, "change")) { WrongPassword(pw); return; }
+                string a = admin.Text.Trim();
+                if (Callback.CleanHubs(new[] { a }).Count == 0) { ShowError("Type the admin PC's address like 192.168.29.50."); admin.Box.Focus(); return; }
+                try { Installer.AddAdminAddress(a); }
+                catch (Exception ex) { ShowError("Couldn't save it: " + ex.Message); return; }
+                ResetContent();
+                AddHeading("Saved", Ico.Check, Status.Success);
+                AddText("This PC now connects to " + a + ". It shows up in the admin app within a minute if the admin app is open there.");
+                var done = AddAction("Done", ButtonKind.Tinted, DialogResult.OK, delegate { Close(); });
+                AcceptButton = done;
+                FinishContent();
+            });
+            if (installedWith == null) AddAction("Back", ButtonKind.Tonal, DialogResult.None, delegate { ResetContent(); BuildManage(); FinishContent(); });
+            else AddAction("Skip", ButtonKind.Tonal, DialogResult.OK, delegate { Close(); });
+            FinishContent();
+            (pw != null ? pw.Box : admin.Box).Focus();
         }
 
         void BuildRemove()

@@ -46,6 +46,19 @@ namespace OfficeConnect
             return new AgentClient(ch, hello, host, port);
         }
 
+        /// <summary>A computer on another network dialled the admin app: run the admin side of the handshake on that connection.</summary>
+        public static AgentClient FromCallback(TcpClient tcp, byte[] key)
+        {
+            var ep = (IPEndPoint)tcp.Client.RemoteEndPoint;
+            string host = ep.Address.ToString();
+            Msg hello;
+            var ch = SecureChannel.ConnectOn(tcp, host, key, 10000, out hello);
+            return new AgentClient(ch, hello, host, ep.Port);
+        }
+
+        /// <summary>The computer's own id (stays the same when its address or network changes).</summary>
+        public string AgentId { get { return Hello.Get("aid") ?? ""; } }
+
         public bool IsClosed { get { return closed != 0; } }
         public string Machine { get { return Hello.Get("machine") ?? Host; } }
         public string User { get { return Hello.Get("user") ?? ""; } }

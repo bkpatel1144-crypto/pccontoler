@@ -25,6 +25,8 @@ enum AdminSheet: Identifiable {
     case activity
     case password
     case device(String)
+    case network(String)
+    case otherWifi
 
     var id: String {
         switch self {
@@ -40,6 +42,8 @@ enum AdminSheet: Identifiable {
         case .activity: return "activity"
         case .password: return "password"
         case .device(let ip): return "device-\(ip)"
+        case .network(let n): return "network-\(n)"
+        case .otherWifi: return "other-wifi"
         }
     }
 }
@@ -120,6 +124,7 @@ struct OfficeSightAdminApp: App {
                 Button("Activity Log…") { ui.sheet = .activity }
                 Divider()
                 Button("Scan Network") { model.scan() }
+                Button("Computers on Other Wi-Fi…") { ui.sheet = .otherWifi }
                     .disabled(model.scanning)
             }
             CommandGroup(replacing: .help) {

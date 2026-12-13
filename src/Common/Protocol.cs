@@ -16,6 +16,8 @@ namespace OfficeConnect
         public const string Version = "1.3.0";
         public const int TcpPort = 47810;
         public const int UdpPort = 47811;
+        /// <summary>The admin app listens here for computers on other Wi-Fi networks, which connect out to it.</summary>
+        public const int CallbackPort = 47812;
         public const int MaxFrame = 32 * 1024 * 1024;
         public const int MaxHandshakeFrame = 64 * 1024;
         public const int ChunkSize = 1024 * 1024;
@@ -207,6 +209,19 @@ namespace OfficeConnect
                 if (!ar.AsyncWaitHandle.WaitOne(timeoutMs))
                     throw new TimeoutException("Could not reach " + host);
                 tcp.EndConnect(ar);
+            }
+            catch { tcp.Close(); throw; }
+            return ConnectOn(tcp, host, key, timeoutMs, out hello);
+        }
+
+        /// <summary>
+        /// Client side of the handshake on a connection that is already open. Used for computers on another network,
+        /// which dial the admin app: the TCP direction is reversed but the admin still proves the office password first.
+        /// </summary>
+        public static SecureChannel ConnectOn(TcpClient tcp, string host, byte[] key, int timeoutMs, out Msg hello)
+        {
+            try
+            {
                 tcp.ReceiveTimeout = timeoutMs;
                 tcp.SendTimeout = timeoutMs;
                 var ch = new SecureChannel(tcp);

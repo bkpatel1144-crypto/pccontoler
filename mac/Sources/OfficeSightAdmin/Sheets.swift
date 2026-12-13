@@ -21,6 +21,8 @@ struct SheetHost: View {
         case .activity: ActivitySheet()
         case .password: PasswordSheet()
         case .device(let ip): DeviceSheet(ip: ip)
+        case .network(let n): NetworkNameSheet(net: n)
+        case .otherWifi: OtherWifiSheet()
         }
     }
 }
@@ -218,6 +220,7 @@ struct DetailsSheet: View {
 
     private func basic() -> [(String, String)] {
         [("Computer", computer.displayName), ("System", computer.isMac ? "Mac" : "Windows"), ("Address", computer.address),
+         ("Network", computer.known.net.isEmpty ? "" : model.networkName(computer.known.net) + " · " + NetInfo.range(computer.known.net) + (computer.isCallback ? " (connects to this Mac)" : "")),
          ("Network address", computer.known.mac), ("Group", computer.known.group),
          ("Last seen", computer.known.lastSeen.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "")]
     }
@@ -713,5 +716,65 @@ struct DeviceSheet: View {
             Button("Close") { dismiss() }.keyboardShortcut(.defaultAction)
         }
         .frame(width: 440)
+    }
+}
+
+struct NetworkNameSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let net: String
+    @State private var name = ""
+
+    var body: some View {
+        SheetFrame(title: "Name this network",
+                   subtitle: "For example Reception Wi-Fi or Lab Wi-Fi. Its computers use addresses \(NetInfo.range(net)). Leave it empty for the automatic name.") {
+            TextField("Network name", text: $name).textFieldStyle(.roundedBorder).onSubmit(save)
+        } buttons: {
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            Button("Save", action: save).keyboardShortcut(.defaultAction)
+        }
+        .frame(width: 460)
+        .onAppear { name = model.networkNames[net] ?? "" }
+    }
+
+    private func save() {
+        model.renameNetwork(net, to: name)
+        dismiss()
+    }
+}
+
+/// How computers on another Wi-Fi (behind another router) reach this Mac.
+struct OtherWifiSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let addresses = NetInfo.ownAddresses()
+        let ready = model.callbacks?.isListening == true
+        SheetFrame(title: "Computers on other Wi-Fi networks",
+                   subtitle: "Computers on the same Wi-Fi as this Mac appear by themselves. A computer on a different Wi-Fi (another router) can't be reached from here, so it connects to this Mac instead.") {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(addresses.isEmpty ? "This Mac isn't on a network right now." : "This Mac's address: " + addresses.joined(separator: "  or  "))
+                    .font(.headline).textSelection(.enabled)
+                Label(ready ? "Ready: computers on other Wi-Fi can connect to this Mac." : "Not ready: " + (model.callbacks?.problemText.isEmpty == false ? model.callbacks!.problemText : "starting…"),
+                      systemImage: ready ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(ready ? Color.green : Color.orange)
+                Text("1. Use this admin app on the main Wi-Fi: the one from the router the internet comes into. Computers on the other routers can reach that one.")
+                Text("2. On each computer on another Wi-Fi, open OfficeSight setup › Other Wi-Fi… (on a Mac: OfficeSight Agent › Other Wi-Fi…) and type this Mac's address.")
+                Text("3. If macOS asks whether OfficeSight Admin may accept incoming connections, choose Allow.")
+                Text("Tip: in your router, reserve this Mac's address so it never changes. Easiest of all: set the extra routers to Access point mode. Then every Wi-Fi is one network and nothing needs typing.")
+                    .foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        } buttons: {
+            if !addresses.isEmpty {
+                Button("Copy Address") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(addresses[0], forType: .string)
+                }
+            }
+            Button("Close") { dismiss() }.keyboardShortcut(.defaultAction)
+        }
+        .frame(width: 520)
     }
 }

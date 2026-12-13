@@ -9,7 +9,8 @@ Two apps:
 Works on Windows 10 and 11 (Home or Pro). Nothing else to install.
 Macs: download the Mac apps from https://officesight-app.web.app/download
 (a Windows admin can watch Macs, and a Mac admin can watch Windows PCs).
-All computers must be on the same office Wi-Fi / network.
+Several Wi-Fi networks in the office (more than one router)? See
+"SEVERAL WI-FI NETWORKS" below.
 
 Already using HCL Office Connect? Install the new version over it: your
 password, settings, rules and history move over automatically.
@@ -67,11 +68,43 @@ IMPORTANT: also make the employee's own Windows account a "Standard user", not a
 Administrator (Settings > Accounts > Other users > Change account type).
 
 
+SEVERAL WI-FI NETWORKS (more than one router)
+---------------------------------------------
+Computers on the same Wi-Fi as your admin PC appear by themselves. A computer on
+a different Wi-Fi (another router) can't be reached from your PC, so it connects
+to your PC instead. Set it up once:
+
+1. Put your admin PC on the MAIN Wi-Fi: the one from the router the internet
+   comes into (often the internet provider's router, like Jio or Airtel).
+   Computers on the other routers can reach that one. (It doesn't work the
+   other way round.)
+2. In the admin app: gear icon > "Computers on other Wi-Fi...". It shows your
+   PC's address, for example 192.168.29.50. If Windows asks whether OfficeSight
+   Admin may use the network, click "Allow".
+3. On each computer on another Wi-Fi: double-click OfficeSightAgent.exe >
+   "Other Wi-Fi..." (it is also on the "This PC is set up" screen), type that
+   address and click "Save". It shows up in your admin app within a minute.
+   On a Mac: open OfficeSight Agent > "Other Wi-Fi...".
+4. The left side of the admin app now has a "Networks" part: one entry per Wi-Fi
+   with its computers. Right-click a network to give it a name, like "Lab Wi-Fi".
+
+Tips:
+ - In your main router, reserve your admin PC's address ("DHCP reservation"),
+   so it never changes. If it does change, the computers learn the new address
+   the next time they are on your Wi-Fi, or type it again in step 3.
+ - Easiest of all: set the extra routers to "Access point" mode (in their
+   settings). Then all Wi-Fi networks are one network, every computer appears by
+   itself and nothing needs typing. Wi-Fi names and passwords stay the same.
+ - Wake up also works for computers on another Wi-Fi when another computer on
+   that Wi-Fi is on: the admin app asks it to send the wake-up.
+
+
 HOW TO USE (admin app)
 ----------------------
  - LEFT SIDE: the computer tree.
      All computers (online / total) > Windows PCs > Macs
      Groups (your own, like Reception or Lab)
+     Networks (when the office has more than one Wi-Fi)
      Without OfficeSight: phones, printers, routers and computers that still
      need the app, found by "Scan network" at the bottom.
    Click a heading to show only those computers; click a computer to jump to its
@@ -120,6 +153,12 @@ Computer does not appear:
   - "Scan network" lists it under "Without OfficeSight" with "OfficeSight, not
     connected" when the agent runs but uses a different office password.
 
+Computer on another Wi-Fi does not appear:
+  - Admin PC on the main Wi-Fi? Its address typed on that computer (step 3 of
+    "SEVERAL WI-FI NETWORKS")? Gear icon > "Computers on other Wi-Fi..." says
+    "Ready"? If not, allow OfficeSight Admin in Windows Firewall (Windows
+    Security > Firewall > Allow an app through firewall).
+
 Card says "Wrong password":
   - On that PC double-click OfficeSightAgent.exe > "Change password".
 
@@ -142,6 +181,9 @@ TECHNICAL NOTES (for IT)
 ------------------------
  - Network: TCP 47810 (connection) and UDP 47811 (finding computers), local
    network only; the installer adds a Windows Firewall rule for the local subnet.
+ - Computers on another Wi-Fi connect out to the admin PC on TCP 47812 (the admin
+   app listens there; allow it in the firewall). They remember up to 8 admin
+   addresses in C:\ProgramData\OfficeSight\hubs.txt.
    Wake-on-LAN uses UDP 9. "Scan network" briefly tries ports 22, 80, 443, 445,
    548, 3389, 47810 and 62078 on the local subnet (up to /22).
  - Everything is encrypted (AES-256 + HMAC-SHA256), keyed from the office password.
@@ -150,4 +192,5 @@ TECHNICAL NOTES (for IT)
    C:\ProgramData\OfficeSight\  activity\ (60 days), shots\ (as set in Rules), audit.log
  - Silent install for many PCs (run as administrator):
      OfficeSightAgent.exe --install --password "YourOfficePassword" --quiet
+     (add  --admin 192.168.29.50  for computers on another Wi-Fi)
      OfficeSightAgent.exe --uninstall --password "YourOfficePassword" --quiet

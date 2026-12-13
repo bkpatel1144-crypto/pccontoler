@@ -5,6 +5,8 @@ public enum Const {
     public static let version = "1.3.0"
     public static let tcpPort: UInt16 = 47810
     public static let udpPort: UInt16 = 47811
+    /// The admin app listens here for computers on other Wi-Fi networks, which connect out to it.
+    public static let callbackPort: UInt16 = 47812
     public static let maxFrame = 32 * 1024 * 1024
     public static let maxHandshakeFrame = 64 * 1024
     public static let chunkSize = 1024 * 1024

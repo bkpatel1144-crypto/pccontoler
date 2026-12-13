@@ -47,7 +47,8 @@ namespace OfficeConnect.Admin
                 {
                     Row("Computer", tile.DisplayName),
                     Row("System", k != null && k.IsMac ? "macOS" : "Windows"),
-                    Row("Last address", tile.Host),
+                    Row("Last address", tile.Address),
+                    Row("Network", k != null && k.Net.Length > 0 ? main.NetworkName(k.Net) + "  ·  " + NetInfo.Range(k.Net) : ""),
                     Row("Network address", k != null ? k.Mac.ToUpperInvariant() : ""),
                     Row("Last seen", k != null && k.LastSeen > DateTime.MinValue ? k.LastSeen.ToString("d MMM yyyy, HH:mm") : "")
                 };
@@ -76,6 +77,7 @@ namespace OfficeConnect.Admin
                 Row("Memory", ram > 0 ? (ram >= 1024 ? Math.Round(ram / 1024.0) + " GB" : ram + " MB") : ""),
                 Row("Disk", info.GetLong("diskGB", 0) > 0 ? info.GetLong("diskFreeGB", 0) + " GB free of " + info.GetLong("diskGB", 0) + " GB" : ""),
                 Row("IP address", (info.Get("ips") ?? "").Replace(",", ", ")),
+                Row("Network", tile.NetKey.Length > 0 ? main.NetworkName(tile.NetKey) + "  ·  " + NetInfo.Range(tile.NetKey) + (tile.IsCallback ? "  (connects to this PC)" : "") : ""),
                 Row("Network address", (info.Get("macs") ?? "").Replace(",", ", ").ToUpperInvariant()),
                 Row("On for", up >= 1440 ? (up / 1440) + " days " + (up % 1440 / 60) + " h" : up >= 60 ? (up / 60) + " h " + (up % 60) + " min" : up + " min"),
                 Row("Battery", bat >= 0 ? bat + "%" : "No battery"),
@@ -86,7 +88,7 @@ namespace OfficeConnect.Admin
 
         static KeyValuePair<string, string> Row(string k, string v) { return new KeyValuePair<string, string>(k, v ?? ""); }
 
-        DetailsForm(MainForm main, PcTile tile, List<KeyValuePair<string, string>> rows, bool offline) : base("Details â€“ " + tile.DisplayName, 520)
+        DetailsForm(MainForm main, PcTile tile, List<KeyValuePair<string, string>> rows, bool offline) : base("Details – " + tile.DisplayName, 520)
         {
             AddHeading(tile.DisplayName, tile.Known != null && tile.Known.IsMac ? Ico.Laptop : Ico.Pc, offline ? Status.Neutral : Status.Info);
             if (offline) AddText("Offline right now. These are the details from the last time it was connected.", true, Theme.Label);
@@ -168,7 +170,7 @@ namespace OfficeConnect.Admin
         public AlertsForm(MainForm main)
         {
             this.main = main;
-            Text = "Alerts â€“ " + Const.Product;
+            Text = "Alerts – " + Const.Product;
             Size = UiUtil.S(820, 560);
             MinimumSize = UiUtil.S(560, 380);
             StartPosition = FormStartPosition.CenterParent;

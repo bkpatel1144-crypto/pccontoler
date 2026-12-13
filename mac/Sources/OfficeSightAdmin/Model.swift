@@ -15,6 +15,7 @@ enum AdminFiles {
     static var key: URL { dir.appendingPathComponent("key") }
     static var computers: URL { dir.appendingPathComponent("computers.txt") }
     static var hosts: URL { dir.appendingPathComponent("hosts.txt") }
+    static var networks: URL { dir.appendingPathComponent("networks.txt") }
     static var policy: URL { dir.appendingPathComponent("policy.txt") }
     static var activity: URL { dir.appendingPathComponent("activity.log") }
     static var received: URL {
@@ -26,6 +27,7 @@ enum AdminFiles {
 enum SidebarItem: Hashable {
     case all, windows, macs, ungrouped, other
     case group(String)
+    case network(String)
     case computer(UUID)
     case device(String)
 }
@@ -63,6 +65,8 @@ final class AppModel: ObservableObject {
     @Published var policy = Policy()
     @Published var appActive = true
     @Published var startAtLogin = false
+    @Published var networkNames: [String: String] = [:]
+    var callbacks: CallbackServer?
 
     private(set) var key = Data()
     private var discovery: DiscoveryClient?
@@ -106,6 +110,10 @@ final class AppModel: ObservableObject {
         guard hasKey, !started else { return }
         started = true
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        loadNetworkNames()
+        let cb = CallbackServer(model: self)
+        callbacks = cb
+        cb.start()
         if let text = try? String(contentsOf: AdminFiles.computers, encoding: .utf8) {
             for line in text.components(separatedBy: .newlines) {
                 if let pc = KnownPc.fromLine(line) { addComputer(pc, connect: true) }
@@ -151,7 +159,8 @@ final class AppModel: ObservableObject {
     private func found(_ r: DiscoveryReply) {
         if computer(host: r.ip, port: r.port) != nil { return }
         // Same computer at a new address: move it instead of adding a second card.
-        if let moved = computers.first(where: { !r.machine.isEmpty && $0.known.machine.caseInsensitiveCompare(r.machine) == .orderedSame && $0.state != .online }) {
+        // A computer that connected from another Wi-Fi and is now reachable directly moves too.
+        if let moved = computers.first(where: { !r.machine.isEmpty && $0.known.machine.caseInsensitiveCompare(r.machine) == .orderedSame && ($0.state != .online || $0.known.isCallback) }) {
             moved.move(to: r.ip, port: r.port)
             saveComputers()
             return
@@ -222,6 +231,7 @@ final class AppModel: ObservableObject {
         case .macs: return computers.filter { $0.isMac }
         case .ungrouped: return computers.filter { $0.known.group.isEmpty }
         case .group(let g): return computers.filter { $0.known.group == g }
+        case .network(let n): return computers.filter { $0.known.net == n }
         case .computer(let id): return computers.filter { $0.id == id }
         }
     }
@@ -272,7 +282,7 @@ final class AppModel: ObservableObject {
     func wakeAll() {
         var n = 0
         for c in computers where c.state != .online && WakeOnLan.isValid(c.known.mac) {
-            if (try? WakeOnLan.send(mac: c.known.mac, lastIp: c.known.host)) != nil { n += 1 }
+            if sendWake(c) >= 0 { n += 1 }
         }
         show(Banner(title: n > 0 ? "Wake-up sent" : "Nothing to wake up",
                     text: n > 0 ? "Sent to \(n) computers. They take a minute to start." : "Computers that are off and were seen with OfficeSight 1.3 can be woken up.",

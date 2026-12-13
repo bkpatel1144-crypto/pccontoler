@@ -9,6 +9,7 @@ Anything here that changes must change in `src/Common/*.cs` **and** `mac/Sources
 |---|---|
 | TCP 47810 | Encrypted connection, admin → agent |
 | UDP 47811 | Discovery, admin broadcasts, agent answers |
+| TCP 47812 | Computers on other networks connect out to the admin app (callback, 1.3) |
 | UDP 9 | Wake-on-LAN magic packets (admin sends only) |
 
 ## Primitive encodings (same as .NET `BinaryWriter`, little-endian)
@@ -65,6 +66,9 @@ ciphertext = AES-256-CBC-PKCS7(sendEnc, IV, Msg bytes)
 | v | App version |
 | sw, sh | Screen size in pixels (all monitors) |
 | pv | Rules version the agent has |
+| aid | The computer's own id, stays the same on every network: `w-<MachineGuid>-<8 hex>` (Windows), `m-<IOPlatformUUID>-<8 hex>` (Mac). Letters, digits, `_ . : -`, at most 64 |
+| ip, net, wifi | Its address, its network key and Wi-Fi name (see Networks below). `frame` and `status` replies carry them too |
+| via | `direct` (admin connected) or `callback` (the agent connected to the admin) |
 
 ## Requests (admin → agent)
 
@@ -94,6 +98,10 @@ ciphertext = AES-256-CBC-PKCS7(sendEnc, IV, Msg bytes)
 | get | path, off, len (≤ 1 MiB), user | `data`: size; body = bytes |
 | put | path, off, final, user; body | ok: saved (final path, made unique: `name (2).ext`) |
 | outdone | name | ok; moves `Send to Admin/name` into `Send to Admin/Sent/` |
+| hubs | list (comma list of `host:port`) | ok: n. The agent saves the admin's addresses in `hubs.txt` (newest first, at most 8) |
+| dial | token | ok. Callback connections only: the agent opens one more connection to the same admin with that token |
+| bye | retry (10–900 s) | none. Callback connections only: the admin reaches this computer directly, so it waits before calling again |
+| wol | mac, ip | ok. The agent sends Wake-on-LAN on its own network (to wake a computer the admin can't reach) |
 
 Paths are the agent's own: `C:\Users\…` on Windows, `/Users/…` on Mac. The admin joins remote
 paths with the agent's separator (`paths.sep`, or `/` when the path starts with `/`).
@@ -118,6 +126,27 @@ Mac admin controlling Windows: Command is sent as Ctrl (0x11).
 | hoursOn (1.3) | 1 = app and site blocks apply only in work hours |
 | from, to (1.3) | `HH:mm` |
 | days (1.3) | Comma list, 1 = Monday … 7 = Sunday |
+
+## Computers on other networks (callback)
+
+Offices often chain routers: each router is its own network and the admin app can't connect into the others.
+The agent connects out instead, to every admin address it knows (from setup's *Other Wi-Fi…*, `--install --admin ADDRESS`,
+or a `hubs` request), on TCP 47812:
+
+1. Agent sends one plain line: `OCREV1 <aid> <token>\n`. Token `-` = its main connection, else the token of a `dial`.
+2. Then the normal handshake runs **with the roles turned round**: the admin sends `OCv1` + nonce and `auth` (it
+   still has to prove the office password), the agent answers and sends `hello`. The admin checks `hello.aid` = the line's id.
+3. From then on it is an ordinary connection: the admin sends requests, the agent answers.
+
+The agent retries 3 s after a connection that worked and 5, 10, 20, 40, then every 60 s while the admin can't be reached.
+The admin lists such a computer under the key `id:<aid>`.
+
+### Networks
+
+`net` is the network's range, `192.168.0.x` for /24 (else `10.1.0.0/16`), followed by `#` and a router code when the
+computer can read its router's hardware address: the first 3 bytes, as hex, of HMAC-SHA256(key = `officesight-router`,
+data = the 12 lowercase hex digits of the router's MAC). Two routers that both hand out 192.168.0.x then still count as
+two networks. Apps show only the part before `#`.
 
 ## Discovery
 

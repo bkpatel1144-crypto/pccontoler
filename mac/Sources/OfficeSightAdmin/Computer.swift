@@ -30,6 +30,7 @@ final class Computer: ObservableObject, Identifiable {
     private var stopped = false
     private var running = false
     private let kick = DispatchSemaphore(value: 0)
+    private var offered: AgentClient?
     private var lastCollect = Date.distantPast
 
     init(known: KnownPc, model: AppModel) {
@@ -39,7 +40,12 @@ final class Computer: ObservableObject, Identifiable {
 
     var isMac: Bool { known.isMac }
     var displayName: String { known.machine.isEmpty ? known.host : known.machine }
-    var address: String { known.port == Const.tcpPort ? known.host : "\(known.host):\(known.port)" }
+    /// Its own address. A computer on another network shows its address there, or "another network".
+    var address: String {
+        if known.isCallback { return known.ip.isEmpty ? "another network" : known.ip }
+        return known.port == Const.tcpPort ? known.host : "\(known.host):\(known.port)"
+    }
+    var isCallback: Bool { known.isCallback }
 
     var statusText: String {
         switch state {
@@ -70,8 +76,8 @@ final class Computer: ObservableObject, Identifiable {
     var subtitle: String {
         switch state {
         case .offline:
-            if let d = known.lastSeen { return "Last seen " + Computer.relative(d) }
-            return "Switched off or not on the network"
+            if let d = known.lastSeen { return "Last seen " + Computer.relative(d) + (known.isCallback ? " · connects to this Mac when it's on" : "") }
+            return known.isCallback ? "Connects to this Mac when it's on" : "Switched off or not on the network"
         case .wrongPassword: return "Set up with a different office password"
         case .connecting: return address
         case .online:
@@ -114,6 +120,20 @@ final class Computer: ObservableObject, Identifiable {
     func reconnect() {
         lock.lock(); let c = client; client = nil; lock.unlock()
         c?.close()
+        kick.signal()
+    }
+
+    /// A computer on another network connected to this Mac: use that connection.
+    func offer(_ c: AgentClient) {
+        lock.lock()
+        if stopped { lock.unlock(); c.close(); return }
+        let old = offered
+        offered = c
+        let current = client
+        if current != nil { client = nil }
+        lock.unlock()
+        old?.close()
+        current?.close()
         kick.signal()
     }
 
@@ -182,8 +202,20 @@ final class Computer: ObservableObject, Identifiable {
         let (host, port) = DispatchQueue.main.sync { (self.known.host, self.known.port) }
         guard let key = DispatchQueue.main.sync(execute: { self.model?.key }) else { return false }
         do {
-            let c = try AgentClient.connect(host: host, port: port, key: key)
-            c.onClosed = { [weak self] in self?.markOffline() }
+            let c: AgentClient
+            if host.hasPrefix(KnownPc.callbackPrefix) {
+                // It connects to us; wait for it.
+                lock.lock(); let o = offered; offered = nil; lock.unlock()
+                guard let got = o, !got.isClosed else { throw ProtocolError("Not connected") }
+                c = got
+            } else {
+                c = try AgentClient.connect(host: host, port: port, key: key)
+            }
+            c.onClosed = { [weak self, weak c] in
+                guard let self = self else { return }
+                self.lock.lock(); let isCurrent = c == nil || self.client === c || self.client == nil; self.lock.unlock()
+                if isCurrent { self.markOffline() }
+            }
             lock.lock()
             if stopped { lock.unlock(); c.close(); return false }
             client = c
@@ -208,14 +240,30 @@ final class Computer: ObservableObject, Identifiable {
         known.machine = hello.get("machine") ?? known.machine
         known.platform = hello.get("platform") ?? "windows"
         if let mac = hello.get("mac"), WakeOnLan.isValid(mac) { known.mac = mac }
+        if let aid = hello.get("aid"), Callback.isValidId(aid) { known.aid = aid }
+        noteNetwork(hello)
         known.lastSeen = Date()
         model?.sortComputers()
         model?.saveComputers()
         model?.log("Connected to \(displayName) (\(address))")
+        // Tell it where this Mac is, so it can still connect from another Wi-Fi later.
+        if let hubs = model?.hubList, !hubs.isEmpty { send(Msg("hubs").set("list", hubs)) { _ in } }
         // Bring rules up to date on computers that were off when they were saved.
         if let p = model?.policy, p.version != 0, hello.int64("pv") != p.version {
             send(p.toMsg("setpolicy")) { _ in }
         }
+    }
+
+    /// Its network, address and Wi-Fi name from a hello or status reply (computers move between Wi-Fi networks).
+    private func noteNetwork(_ m: Msg) {
+        var k = known
+        if let ip = m.get("ip"), !ip.isEmpty { k.ip = ip }
+        if let net = m.get("net"), !net.isEmpty { k.net = net }
+        if let wifi = m.get("wifi") { k.wifi = wifi }
+        guard k != known else { return }
+        let netChanged = k.net != known.net || k.wifi != known.wifi
+        known = k
+        if netChanged { model?.saveComputers(); model?.objectWillChange.send() }
     }
 
     private func markOffline() {
@@ -235,6 +283,7 @@ final class Computer: ObservableObject, Identifiable {
         app = m.get("app") ?? ""
         title = m.get("title") ?? ""
         idle = m.int("idle")
+        noteNetwork(m)
         screenRecordingOff = m.get("note") == "screen-recording-off"
         if let img = image { thumbnail = img } else if wanted && !signedIn { thumbnail = nil }
         known.lastSeen = Date()
@@ -256,8 +305,7 @@ final class Computer: ObservableObject, Identifiable {
     }
 
     func wake() -> Bool {
-        guard WakeOnLan.isValid(known.mac) else { return false }
-        do { try WakeOnLan.send(mac: known.mac, lastIp: known.host) } catch { return false }
+        guard let m = model, m.sendWake(self) >= 0 else { return false }
         model?.log("Sent wake-up to \(displayName)")
         return true
     }

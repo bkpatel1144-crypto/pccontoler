@@ -1,5 +1,7 @@
 import Foundation
 import SystemConfiguration
+import IOKit
+import CoreWLAN
 import OfficeSightCore
 
 /// Facts about this Mac for the admin's "Details" window and the `hello` message.
@@ -60,6 +62,40 @@ enum Inventory {
     static var primaryMac: String {
         LocalNet.macAddresses().first ?? ""
     }
+
+    /// This Mac's own id: its hardware UUID plus a short hash of the computer name (so a copied disk that was
+    /// renamed still counts as a different Mac). It doesn't change when the Mac moves to another Wi-Fi.
+    static let machineId: String = {
+        let name = computerName.lowercased()
+        let hash = Crypto.hmac(Data("officesight-id".utf8), Data(name.utf8)).prefix(4).map { String(format: "%02x", $0) }.joined()
+        var uuid = ""
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
+        if service != 0 {
+            if let v = IORegistryEntryCreateCFProperty(service, "IOPlatformUUID" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String {
+                uuid = v.lowercased()
+            }
+            IOObjectRelease(service)
+        }
+        if !Callback.isValidId(uuid) { uuid = primaryMac.replacingOccurrences(of: ":", with: "") }
+        if uuid.isEmpty { uuid = "mac" }
+        return "m-\(uuid)-\(hash)"
+    }()
+
+    /// The network this Mac is on, with the Wi-Fi name when macOS shares it (it needs Location access on macOS 14 and later).
+    static var network: NetInfo {
+        var n = NetInfo.current()
+        wifiLock.lock()
+        if Date().timeIntervalSince(wifiAt) > 60 {
+            wifiAt = Date()
+            wifiName = CWWiFiClient.shared().interface()?.ssid() ?? ""
+        }
+        n.wifi = wifiName
+        wifiLock.unlock()
+        return n
+    }
+    private static let wifiLock = NSLock()
+    private static var wifiAt = Date.distantPast
+    private static var wifiName = ""
 
     static var uptimeMinutes: Int {
         var tv = timeval()

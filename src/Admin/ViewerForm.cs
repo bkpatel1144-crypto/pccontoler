@@ -192,7 +192,7 @@ namespace OfficeConnect.Admin
                     if (client == null || client.IsClosed)
                     {
                         screen.SetOverlay("Connecting to " + tile.DisplayName + "…");
-                        client = AgentClient.Connect(tile.Host, tile.Port, main.Settings.Key);
+                        client = main.OpenConnection(tile);
                         client.Request(new Msg("mode").Set("m", controlOn ? "control" : "view"));
                         main.Settings.Log.Write("Started viewing " + client.Machine + (controlOn ? " (control)" : ""));
                         screen.SetOverlay(null);

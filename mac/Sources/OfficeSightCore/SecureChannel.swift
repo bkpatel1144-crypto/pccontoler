@@ -17,6 +17,12 @@ public final class SecureChannel {
     /// Admin side. Returns the channel and the agent's `hello`.
     public static func connect(host: String, port: UInt16, key: Data, timeout: TimeInterval = 6) throws -> (SecureChannel, Msg) {
         let s = try StreamSocket.connect(host: host, port: port, timeout: timeout)
+        return try connectOn(s, host: host, key: key, timeout: timeout)
+    }
+
+    /// Admin side on a connection that is already open: a computer on another network dialled the admin app
+    /// (see `Callback`). The admin still proves the office password first, exactly as in `connect`.
+    public static func connectOn(_ s: StreamSocket, host: String, key: Data, timeout: TimeInterval = 10) throws -> (SecureChannel, Msg) {
         do {
             s.setTimeouts(receive: timeout, send: timeout)
             let ch = SecureChannel(s)
