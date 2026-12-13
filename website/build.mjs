@@ -68,6 +68,7 @@ const NAV = [
   ["/setup", "Setup guide"],
   ["/security", "Security"],
   ["/faq", "FAQ"],
+  ["/changelog", "What's new", "New"],
 ];
 
 const header = (path) => `
@@ -76,11 +77,12 @@ const header = (path) => `
   <div class="header-bar">
     <a class="brand" href="/" aria-label="OfficeSight home">${LOGO}OfficeSight</a>
     <nav class="nav" id="nav" aria-label="Main">
-      ${NAV.map(([href, text]) => `<a href="${href}"${path === href ? ' aria-current="page"' : ""}>${text}</a>`).join("\n      ")}
+      ${NAV.map(([href, text, badge]) => `<a href="${href}"${path === href ? ' aria-current="page"' : ""}>${text}${badge ? `<span class="badge">${badge}</span>` : ""}</a>`).join("\n      ")}
     </nav>
     <div class="header-tools">
       <button class="icon-btn theme-btn" type="button" aria-label="Switch between light and dark">${I.moon}${I.sun}</button>
-      <a class="btn btn-primary btn-small header-cta" href="/download">Download${I.arrow}</a>
+      <a class="header-link" href="/contact">Contact</a>
+      <a class="btn btn-primary header-cta" href="/download">Download${I.arrow}</a>
       <button class="icon-btn menu-btn" type="button" aria-controls="nav" aria-expanded="false" aria-label="Open menu">${I.menu}</button>
     </div>
   </div>
@@ -147,6 +149,8 @@ const script = `<script>
     document.documentElement.dataset.theme = next;
     try { localStorage.setItem('theme', next); } catch (e) {}
   });
+  const hd = document.querySelector('.header');
+  if (hd) { const top = () => hd.classList.toggle('scrolled', window.scrollY > 4); top(); window.addEventListener('scroll', top, { passive: true }); }
   const b = document.querySelector('.menu-btn'), n = document.getElementById('nav');
   if (b && n) b.addEventListener('click', () => { const o = n.classList.toggle('open'); b.setAttribute('aria-expanded', o); b.setAttribute('aria-label', o ? 'Close menu' : 'Open menu'); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && n && n.classList.contains('open')) { n.classList.remove('open'); b.setAttribute('aria-expanded', 'false'); b.focus(); } });
