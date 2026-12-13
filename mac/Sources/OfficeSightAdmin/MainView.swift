@@ -201,7 +201,7 @@ struct BannerView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: banner.urgent ? "exclamationmark.bubble.fill" : "bell.fill")
-                .foregroundStyle(banner.urgent ? Color.red : Color.accentColor)
+                .foregroundStyle(banner.urgent ? Color.red : Color.primary)
                 .font(.title3)
             VStack(alignment: .leading, spacing: 2) {
                 Text(banner.title).font(.headline)
@@ -216,8 +216,8 @@ struct BannerView: View {
                 .help("Close")
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 12).fill(banner.urgent ? Color.red.opacity(0.1) : Color.accentColor.opacity(0.08)))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(banner.urgent ? Color.red.opacity(0.35) : Color.accentColor.opacity(0.25)))
+        .background(RoundedRectangle(cornerRadius: 12).fill(banner.urgent ? Color.red.opacity(0.1) : Color.ink.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(banner.urgent ? Color.red.opacity(0.35) : Color.ink.opacity(0.25)))
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 }
@@ -294,7 +294,7 @@ struct ComputerCard: View {
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .controlBackgroundColor)))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(selected ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: selected ? 2 : 1))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(selected ? Color.ink : Color(nsColor: .separatorColor), lineWidth: selected ? 2 : 1))
         .contextMenu { ComputerMenu(computer: computer) }
         .onAppear { computer.cardVisible = true; computer.poke() }
         .onDisappear { computer.cardVisible = false }

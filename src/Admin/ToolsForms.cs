@@ -616,7 +616,7 @@ namespace OfficeConnect.Admin
             g.SmoothingMode = SmoothingMode.AntiAlias;
             int radius = Shape.Card, inset = Sp.X8;
             using (var p = Shape.Round(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), radius))
-            using (var b = new SolidBrush(Color.FromArgb(17, 20, 26))) g.FillPath(b, p);
+            using (var b = new SolidBrush(Color.FromArgb(18, 18, 20))) g.FillPath(b, p);
             if (image != null)
             {
                 var area = Rectangle.Inflate(ClientRectangle, -inset, -inset);
@@ -630,7 +630,7 @@ namespace OfficeConnect.Admin
                 g.Restore(state);
             }
             else if (message != null)
-                TextRenderer.DrawText(g, message, Theme.Body, ClientRectangle, Color.FromArgb(200, 206, 214),
+                TextRenderer.DrawText(g, message, Theme.Body, ClientRectangle, Color.FromArgb(212, 212, 216),
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
         }
 

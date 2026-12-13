@@ -281,7 +281,7 @@ namespace OfficeConnect.Admin
         public bool ControlEnabled;
         readonly HashSet<int> downKeys = new HashSet<int>();
         long lastMoveTicks;
-        static readonly Color ScreenFill = Color.FromArgb(17, 20, 26);
+        static readonly Color ScreenFill = Color.FromArgb(18, 18, 20);
 
         public RemoteScreen()
         {

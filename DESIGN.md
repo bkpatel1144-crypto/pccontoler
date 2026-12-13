@@ -155,7 +155,7 @@ Test override: environment variable `OC_THEME=light|dark|contrast|opaque` and `O
 | 3 | Titles and counts off glass | App name and "online" count are plain text beside the bar; the bottom status bar is removed (toasts replace it) |
 | 4 | Window frame | Keep the standard Windows frame (dark title bar in dark mode, Windows 11 rounded corners) so windows behave like every other Windows app |
 | 5 | Performance | Agent runs below normal priority; admin pulls pictures only while its window is visible; unchanged screens are not re-encoded |
-| 6 | Employee notices | The viewing/controlling notice is a strongly tinted pill (blue / red) with an icon and words, not glass: it must be seen, and never relies on colour alone. The lock screen is always dark |
+| 6 | Employee notices | The viewing/controlling notice is a strongly tinted pill (black / red) with an icon and words, not glass: it must be seen, and never relies on colour alone. The lock screen is always dark |
 | 7 | Theme on employee notices | The agent's notices run as the Windows SYSTEM account, which has no light/dark setting of its own, so they always use the light palette. They still follow high contrast. Setup and the tray windows the employee opens follow the employee's own setting |
 | 8 | Setup | One window, one password, a four-step checklist, then "This PC is set up". Windows asks for administrator rights once, before the window opens. Changing or removing it always needs the office password |
 | 9 | Exception: lock screen colours | The lock screen uses fixed dark colours (not tokens) so it looks the same on every PC and in every theme |

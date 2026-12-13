@@ -35,8 +35,8 @@ STEP 2 - TELL YOUR EMPLOYEES
 Before you install, tell employees in writing that company computers are
 monitored, and get their signature on your computer-use policy. The app is
 not hidden:
- - a blue icon is always in the taskbar corner (system tray)
- - a BLUE bar shows at the top of their screen while you watch it
+ - the black OfficeSight icon is always in the taskbar corner (system tray)
+ - a BLACK bar shows at the top of their screen while you watch it
  - a RED bar shows while you control their mouse/keyboard
  - it never records keystrokes or passwords
 Hidden monitoring can get you into legal trouble; this way you are protected.
@@ -135,7 +135,7 @@ HOW TO USE (admin app)
    days and times you choose (for example Mon-Sat 09:00-18:00).
  - Bell icon: ALERTS - a blocked app was opened, a USB drive was blocked, or
    OfficeSight was stopped on a Mac. You also get a notification.
- - EMPLOYEE MESSAGES YOU: they right-click the blue icon > "Message my administrator"
+ - EMPLOYEE MESSAGES YOU: they right-click the black OfficeSight icon > "Message my administrator"
    or "I need help". It pops up on your screen with "View screen" and "Reply".
  - EMPLOYEE SENDS YOU A FILE: they put it in the "Send to Admin" folder on their
    Desktop. Within about 30 seconds it arrives in
@@ -146,7 +146,7 @@ HOW TO USE (admin app)
 IF SOMETHING DOES NOT WORK
 --------------------------
 Computer does not appear:
-  - Same Wi-Fi? Agent installed (blue icon in its taskbar corner)?
+  - Same Wi-Fi? Agent installed (black OfficeSight icon in its taskbar corner)?
   - Some routers block devices from seeing each other ("AP isolation" / "client
     isolation"). Turn that off, or use "Add PC" with the computer's IP address
     (on that PC: Settings > Network & internet > Wi-Fi > your network > IPv4 address).

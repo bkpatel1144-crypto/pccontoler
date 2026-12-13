@@ -48,7 +48,7 @@ namespace OfficeConnect.Agent
                     catch (Exception)
                     {
                         // Happens while Windows shows the sign-in screen or a UAC prompt (secure desktop).
-                        g.Clear(Color.FromArgb(20, 24, 32));
+                        g.Clear(Color.FromArgb(20, 20, 22));
                         using (var f = new Font("Segoe UI", Math.Max(12, vs.Height / 40f)))
                         using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
                             g.DrawString("Screen not available right now\n(Windows sign-in or security prompt is showing)", f, Brushes.White, new RectangleF(0, 0, vs.Width, vs.Height), sf);

@@ -128,7 +128,7 @@ namespace OfficeConnect.Agent
     }
 
     /// <summary>
-    /// Click-through notice at the top of the screen while the admin is watching (blue) or controlling (red).
+    /// Click-through notice at the top of the screen while the admin is watching (black) or controlling (red).
     /// A status-tinted glass pill with an icon and words, so it never relies on colour alone.
     /// Painted once per change; no timers.
     /// </summary>
@@ -164,7 +164,8 @@ namespace OfficeConnect.Agent
         {
             string text = control ? "Your administrator is controlling this PC" : "Your administrator is viewing this screen";
             string glyph = control ? Ico.Control : Ico.View;
-            Color status = control ? Color.FromArgb(196, 43, 28) : Color.FromArgb(10, 91, 181);
+            // Viewing is black, like the rest of OfficeSight. Control stays red: someone else is using this mouse and keyboard.
+            Color status = control ? Color.FromArgb(196, 43, 28) : Color.FromArgb(24, 24, 27);
             var font = Theme.BodyStrong;
             var ts = TextRenderer.MeasureText(text, font);
             int margin = Glass.ShadowMargin(Glass.Size.Small);
@@ -240,7 +241,7 @@ namespace OfficeConnect.Agent
         {
             var g = e.Graphics;
             var r = ClientRectangle;
-            using (var b = new LinearGradientBrush(r, Color.FromArgb(16, 20, 27), Color.FromArgb(24, 33, 48), LinearGradientMode.ForwardDiagonal))
+            using (var b = new LinearGradientBrush(r, Color.FromArgb(9, 9, 11), Color.FromArgb(24, 24, 27), LinearGradientMode.ForwardDiagonal))
                 g.FillRectangle(b, r);
             if (!primary) return;
             g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -248,22 +249,22 @@ namespace OfficeConnect.Agent
             var panel = new RectangleF((Width - w) / 2f, (Height - h) / 2f, w, h);
             using (var p = Shape.Round(panel, Shape.Dialog))
             {
-                using (var b = new SolidBrush(Color.FromArgb(36, 42, 52))) g.FillPath(b, p);
+                using (var b = new SolidBrush(Color.FromArgb(31, 31, 35))) g.FillPath(b, p);
                 using (var pen = new Pen(Color.FromArgb(60, 255, 255, 255))) g.DrawPath(pen, p);
             }
             int badge = UiUtil.S(64);
             var circle = new RectangleF(panel.X + (w - badge) / 2f, panel.Y + Sp.X32, badge, badge);
-            using (var b = new SolidBrush(Color.FromArgb(21, 69, 127))) g.FillEllipse(b, circle);
+            using (var b = new SolidBrush(Color.FromArgb(250, 250, 250))) g.FillEllipse(b, circle);
             if (Theme.HasIcons)
-                TextRenderer.DrawText(g, Ico.Lock, Theme.IconFont(20f), Rectangle.Round(circle), Color.FromArgb(216, 229, 250),
+                TextRenderer.DrawText(g, Ico.Lock, Theme.IconFont(20f), Rectangle.Round(circle), Color.FromArgb(9, 9, 11),
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             int y = (int)circle.Bottom + Sp.X24;
             TextRenderer.DrawText(g, "This PC is locked by your administrator", Theme.Display,
-                new Rectangle((int)panel.X + Sp.X24, y, w - Sp.X48, UiUtil.S(36)), Color.FromArgb(236, 239, 244),
+                new Rectangle((int)panel.X + Sp.X24, y, w - Sp.X48, UiUtil.S(36)), Color.FromArgb(244, 244, 245),
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix);
             y += UiUtil.S(44);
             TextRenderer.DrawText(g, "Your work is still open. Please wait, or speak to your administrator.", Theme.Body,
-                new Rectangle((int)panel.X + Sp.X32, y, w - Sp.X32 * 2, UiUtil.S(60)), Color.FromArgb(174, 182, 194),
+                new Rectangle((int)panel.X + Sp.X32, y, w - Sp.X32 * 2, UiUtil.S(60)), Color.FromArgb(161, 161, 170),
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
         }
 
@@ -333,7 +334,7 @@ namespace OfficeConnect.Agent
             var card = new Card { Tone = CardTone.Section, Radius = Shape.Section, Padding = new Padding(Sp.X12), Width = ContentWidth };
             var lines = new[]
             {
-                new[] { Ico.View, "Your administrator can view this screen. A blue notice shows at the top while they do." },
+                new[] { Ico.View, "Your administrator can view this screen. A black notice shows at the top while they do." },
                 new[] { Ico.Control, "They can use the mouse and keyboard to help you. A red notice shows while they do." },
                 new[] { Ico.Clock, "It records which app or website is in front and whether the PC is in use, and can save a screenshot every few minutes." },
                 new[] { Ico.Shield, "It never records what you type or your passwords." },

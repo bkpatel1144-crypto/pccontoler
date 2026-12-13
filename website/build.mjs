@@ -275,7 +275,7 @@ const faqs = [
   ["Is OfficeSight free?", "Yes. There is no subscription, no account and no limit on the number of computers."],
   ["Does it work on Mac?", "Yes. Both apps run on Windows 10 and 11 and on macOS 13 Ventura or newer, on Apple silicon and Intel. A Windows admin can watch Macs and a Mac admin can watch Windows PCs."],
   ["Do the computers need the internet?", "No. OfficeSight works on your office network (Wi-Fi or cable). Screens, files and reports go straight from each computer to the admin app and never through the internet or any cloud server."],
-  ["Will employees know?", "Yes, and they should. A small OfficeSight icon is always visible, a blue notice appears while you view a screen, and a red notice while you control it. You must tell employees in writing before you install it; the setup guide includes a short notice you can use."],
+  ["Will employees know?", "Yes, and they should. A small OfficeSight icon is always visible, a black notice appears while you view a screen, and a red notice while you control it. You must tell employees in writing before you install it; the setup guide includes a short notice you can use."],
   ["Does it record keystrokes or passwords?", "No. OfficeSight never logs keystrokes, never captures passwords and has no hidden mode."],
   ["Can an employee turn it off?", "Not without the office password and an administrator account. On Windows it runs as a protected service. On a Mac, if it is stopped, it starts again and you get an alert."],
   ["Our office has several Wi-Fi networks. Does it work?", "Yes. Computers on the same Wi-Fi as the admin app appear by themselves. A computer on another Wi-Fi (another router) connects to the admin app instead: put the admin computer on the main Wi-Fi, then type its address once on that computer under Other Wi-Fi. The admin app groups computers by network, and you can name each one. The setup guide shows each step."],
@@ -412,7 +412,7 @@ pages.push({
       <p class="lead">OfficeSight is built for fair, open supervision of company computers, not for spying.</p>
       <ul class="checks">
         <li>${I.check}<span>The OfficeSight icon is always visible on every computer.</span></li>
-        <li>${I.check}<span>A blue notice shows while you view a screen, a red one while you control it.</span></li>
+        <li>${I.check}<span>A black notice shows while you view a screen, a red one while you control it.</span></li>
         <li>${I.check}<span>No keystroke logging, no passwords, no hidden mode. Ever.</span></li>
         <li>${I.check}<span>Encrypted with your office password. Nothing leaves your network.</span></li>
       </ul>
@@ -594,7 +594,7 @@ pages.push({
 
     <h2 id="employees">2. Tell your employees</h2>
     <p>Before installing, tell everyone in writing. You can use this notice:</p>
-    <div class="notice"><div><p style="margin:0"><i>“Company computers are monitored with OfficeSight to support work, security and data protection. The administrator can see your screen live, take control to help, send and receive files, see which apps and websites are used and how long the computer is in use, and keep small screenshots for a few days. A blue notice shows while your screen is viewed and a red notice while it is controlled. OfficeSight does not record keystrokes or passwords. Please keep personal activities off company computers.”</i></p></div></div>
+    <div class="notice"><div><p style="margin:0"><i>“Company computers are monitored with OfficeSight to support work, security and data protection. The administrator can see your screen live, take control to help, send and receive files, see which apps and websites are used and how long the computer is in use, and keep small screenshots for a few days. A black notice shows while your screen is viewed and a red notice while it is controlled. OfficeSight does not record keystrokes or passwords. Please keep personal activities off company computers.”</i></p></div></div>
 
     <h2 id="windows">3. Install on each Windows computer</h2>
     <ol>
@@ -672,7 +672,7 @@ pages.push({
   <div class="wrap grid grid-2">
     <article class="tile big"><div class="icon">${I.lock}</div><h3>Encrypted end to end</h3><p>Every screen, file and command is encrypted with AES-256 and signed with HMAC-SHA256. Each connection uses fresh keys made from your office password (PBKDF2, 200,000 rounds) and random numbers from both sides, so recorded traffic is useless and messages can't be changed or replayed.</p></article>
     <article class="tile big"><div class="icon">${I.globe}</div><h3>No cloud, no accounts</h3><p>Nothing is uploaded anywhere. Reports and screenshots stay on each computer until the admin app asks for them. This website only offers the downloads; it never sees your data.</p></article>
-    <article class="tile big"><div class="icon">${I.eye}</div><h3>Visible to employees</h3><p>The OfficeSight icon is always shown. A blue notice appears while a screen is viewed and a red notice while it is controlled. Employees can message you or ask for help from the icon.</p></article>
+    <article class="tile big"><div class="icon">${I.eye}</div><h3>Visible to employees</h3><p>The OfficeSight icon is always shown. A black notice appears while a screen is viewed and a red notice while it is controlled. Employees can message you or ask for help from the icon.</p></article>
     <article class="tile big"><div class="icon">${I.shield}</div><h3>Hard to switch off, easy to remove</h3><p>The employee app runs as a system service and needs the office password and an administrator account to remove. Every admin action is written to a log on the employee's computer.</p></article>
   </div>
 </section>
@@ -729,6 +729,8 @@ pages.push({
       <li>Alerts for blocked apps, USB drives and stopped Mac agents.</li>
       <li>Work hours for app and website blocks.</li>
       <li>Wake-on-LAN for computers that are off, and “Open a website” on an employee's computer.</li>
+      <li>Computers on several office Wi-Fi networks in one list, when they can reach the admin computer (see the setup guide).</li>
+      <li>New black-and-white look and black logo in both apps, on Windows and Mac. The viewing notice is now black; the control notice stays red.</li>
       <li>New name: HCL Office Connect is now OfficeSight. Existing installs move over automatically.</li>
     </ul>
     <h2>Version 1.2.0</h2>
@@ -828,7 +830,7 @@ writeFileSync(join(pub, "llms.txt"), `# OfficeSight
 
 > Free office computer monitoring and remote desktop for Windows PCs and Macs on the organisation's own network. Version ${VERSION}.
 
-OfficeSight has two apps. The admin app (Windows 10/11 or macOS 13+) shows every office computer: live screens, remote mouse and keyboard control, two-way file transfer, a network map of Windows PCs, Macs, groups and other devices, rules for apps, websites and USB drives (optionally only in work hours), daily work reports, screenshot history, alerts, messages and help requests, lock screen, restart, shut down, sign out and Wake-on-LAN. The employee app runs on each computer as a system service, starts after every restart and always shows its icon; a blue notice appears while a screen is viewed and a red notice while it is controlled. It never records keystrokes or passwords.
+OfficeSight has two apps. The admin app (Windows 10/11 or macOS 13+) shows every office computer: live screens, remote mouse and keyboard control, two-way file transfer, a network map of Windows PCs, Macs, groups and other devices, rules for apps, websites and USB drives (optionally only in work hours), daily work reports, screenshot history, alerts, messages and help requests, lock screen, restart, shut down, sign out and Wake-on-LAN. The employee app runs on each computer as a system service, starts after every restart and always shows its icon; a black notice appears while a screen is viewed and a red notice while it is controlled. It never records keystrokes or passwords.
 
 Everything is encrypted (AES-256-CBC + HMAC-SHA256, key from the office password via PBKDF2-SHA256, 200,000 rounds) and stays on the local network; there are no accounts or cloud servers. Employees must be told in writing before it is installed.
 

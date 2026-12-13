@@ -1091,7 +1091,7 @@ namespace OfficeConnect.Admin
             var bmp = new Bitmap(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
             using (var g = Graphics.FromImage(bmp))
             {
-                g.Clear(Color.FromArgb(17, 20, 26));
+                g.Clear(Color.FromArgb(18, 18, 20));
                 g.InterpolationMode = InterpolationMode.HighQualityBilinear;
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 float s = Math.Min(size.Width / (float)src.Width, size.Height / (float)src.Height);

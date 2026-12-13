@@ -217,7 +217,7 @@ struct FilesContent: View {
                 }
                 if session.loading { ProgressView() }
                 if dropping {
-                    RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: [8]))
+                    RoundedRectangle(cornerRadius: 10).strokeBorder(Color.ink, style: StrokeStyle(lineWidth: 3, dash: [8]))
                         .padding(8)
                         .allowsHitTesting(false)
                 }

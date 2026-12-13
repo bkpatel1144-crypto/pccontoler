@@ -365,7 +365,7 @@ struct ReportDetail: View {
                     ForEach(0..<24, id: \.self) { h in
                         VStack(spacing: 2) {
                             RoundedRectangle(cornerRadius: 2)
-                                .fill(report.hours[h] > 0 ? Color.accentColor : Color.secondary.opacity(0.15))
+                                .fill(report.hours[h] > 0 ? Color.ink : Color.secondary.opacity(0.15))
                                 .frame(width: 12, height: max(2, CGFloat(report.hours[h]) * 1.4))
                             Text(h % 3 == 0 ? "\(h)" : " ").font(.system(size: 9)).foregroundStyle(.secondary)
                         }

@@ -1,7 +1,7 @@
 import AppKit
 import OfficeSightCore
 
-/// Everything the employee sees: the menu-bar icon (always there), the blue "viewing" and red "controlling"
+/// Everything the employee sees: the menu-bar icon (always there), the black "viewing" and red "controlling"
 /// notices, the lock screen, messages from the administrator and short notifications.
 final class HelperUI: NSObject {
     var onMessageToAdmin: ((String, Bool) -> Void)?
@@ -18,7 +18,8 @@ final class HelperUI: NSObject {
     private(set) var mode = "none"
     private(set) var locked = false
 
-    static let blue = NSColor(srgbRed: 0.10, green: 0.45, blue: 0.91, alpha: 1)
+    // Black and white like the rest of OfficeSight. Control stays red: someone else is using this mouse and keyboard.
+    static let ink = NSColor(srgbRed: 0.094, green: 0.094, blue: 0.106, alpha: 1)
     static let red = NSColor(srgbRed: 0.85, green: 0.19, blue: 0.15, alpha: 1)
 
     func install() {
@@ -83,7 +84,7 @@ final class HelperUI: NSObject {
         notices.removeAll()
         guard mode != "none" else { return }
         let text = mode == "control" ? "Your administrator is controlling this Mac" : "Your administrator is viewing this screen"
-        let color = mode == "control" ? HelperUI.red : HelperUI.blue
+        let color = mode == "control" ? HelperUI.red : HelperUI.ink
         for screen in NSScreen.screens {
             let width: CGFloat = 440, height: CGFloat = 34
             let vf = screen.visibleFrame
@@ -132,7 +133,7 @@ final class HelperUI: NSObject {
             let w = LockWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
             w.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
             w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-            w.backgroundColor = NSColor(srgbRed: 0.06, green: 0.08, blue: 0.12, alpha: 1)
+            w.backgroundColor = NSColor(srgbRed: 0.035, green: 0.035, blue: 0.043, alpha: 1)
             w.isOpaque = true
             w.isReleasedWhenClosed = false
             w.contentView = lockView(size: screen.frame.size)
@@ -256,7 +257,7 @@ final class HelperUI: NSObject {
         This Mac belongs to your organisation and is looked after with OfficeSight.
 
         Your administrator can:
-        • see your screen (a blue notice shows while they watch it full size)
+        • see your screen (a black notice shows while they watch it full size)
         • use the mouse and keyboard to help (a red notice shows)
         • send you files and messages, and collect files you put in "Send to Admin" on your Desktop
         • see which apps and websites are used and when the Mac is in use
@@ -299,7 +300,7 @@ final class HelperUI: NSObject {
         bg.layer?.masksToBounds = true
         let icon = NSImageView(frame: NSRect(x: 14, y: height / 2 - 11, width: 22, height: 22))
         icon.image = NSImage(systemSymbolName: "eye.circle.fill", accessibilityDescription: nil)
-        icon.contentTintColor = HelperUI.blue
+        icon.contentTintColor = HelperUI.ink
         bg.addSubview(icon)
         label.frame = NSRect(x: 44, y: (height - textH) / 2, width: width - 56, height: textH)
         bg.addSubview(label)

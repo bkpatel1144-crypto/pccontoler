@@ -10,7 +10,7 @@ namespace OfficeConnect
 {
     public enum Status { Success, Caution, Urgent, Info, Neutral }
 
-    /// <summary>Semantic colour roles (Material 3 vocabulary). Components read roles, never raw colours.</summary>
+    /// <summary>Semantic colour roles (Material 3 vocabulary), in black, white and greys; only status colours (working, away, problems) have hue. Components read roles, never raw colours.</summary>
     public sealed class Palette
     {
         public bool IsDark, IsContrast;
@@ -28,18 +28,18 @@ namespace OfficeConnect
         {
             return new Palette
             {
-                Wash1 = H(0xEEF2F8), Wash2 = H(0xF7F8FB), WashTint = H(0xDCE7F7),
-                Surface = H(0xF7F8FB), SurfaceLow = H(0xF1F3F7), SurfaceContainer = H(0xEBEEF4),
-                SurfaceHigh = H(0xFFFFFF), SurfaceHighest = H(0xE4E8EF),
-                OnSurface = H(0x1A1C20), OnSurfaceVariant = H(0x4A505B),
-                Primary = H(0x0A5BB5), OnPrimary = H(0xFFFFFF), PrimaryContainer = H(0xD8E5FA), OnPrimaryContainer = H(0x062C59),
-                Outline = H(0x737985), OutlineVariant = H(0xD7DCE4),
-                Error = H(0xB3261E), OnError = H(0xFFFFFF), Shadow = H(0x1B2A44),
+                Wash1 = H(0xECECEE), Wash2 = H(0xF4F4F5), WashTint = H(0xE4E4E7),
+                Surface = H(0xF4F4F5), SurfaceLow = H(0xEFEFF1), SurfaceContainer = H(0xE9E9EC),
+                SurfaceHigh = H(0xFFFFFF), SurfaceHighest = H(0xE4E4E7),
+                OnSurface = H(0x18181B), OnSurfaceVariant = H(0x52525B),
+                Primary = H(0x18181B), OnPrimary = H(0xFFFFFF), PrimaryContainer = H(0xE4E4E7), OnPrimaryContainer = H(0x18181B),
+                Outline = H(0x71717A), OutlineVariant = H(0xD4D4D8),
+                Error = H(0xB3261E), OnError = H(0xFFFFFF), Shadow = H(0x000000),
                 Success = H(0x1B7432), SuccessWash = H(0xDDF2E3),
                 Caution = H(0x8A5200), CautionWash = H(0xFCEBCF),
                 Urgent = H(0xB3261E), UrgentWash = H(0xFBE1DE),
-                Info = H(0x0A5BB5), InfoWash = H(0xDCE8FA),
-                Neutral = H(0x5B6270), NeutralWash = H(0xE7EAF0)
+                Info = H(0x18181B), InfoWash = H(0xECECEE),
+                Neutral = H(0x52525B), NeutralWash = H(0xE9E9EC)
             };
         }
 
@@ -48,18 +48,18 @@ namespace OfficeConnect
             return new Palette
             {
                 IsDark = true,
-                Wash1 = H(0x10141B), Wash2 = H(0x151A22), WashTint = H(0x14263F),
-                Surface = H(0x13161C), SurfaceLow = H(0x181C23), SurfaceContainer = H(0x1D222A),
-                SurfaceHigh = H(0x242A34), SurfaceHighest = H(0x2C333E),
-                OnSurface = H(0xE6E9EF), OnSurfaceVariant = H(0xAEB6C2),
-                Primary = H(0x8DB9FF), OnPrimary = H(0x06305E), PrimaryContainer = H(0x15457F), OnPrimaryContainer = H(0xD8E5FA),
-                Outline = H(0x8A919D), OutlineVariant = H(0x3A414C),
+                Wash1 = H(0x09090B), Wash2 = H(0x0F0F11), WashTint = H(0x18181B),
+                Surface = H(0x0C0C0E), SurfaceLow = H(0x111113), SurfaceContainer = H(0x18181B),
+                SurfaceHigh = H(0x1F1F23), SurfaceHighest = H(0x27272A),
+                OnSurface = H(0xFAFAFA), OnSurfaceVariant = H(0xA1A1AA),
+                Primary = H(0xFAFAFA), OnPrimary = H(0x09090B), PrimaryContainer = H(0x3F3F46), OnPrimaryContainer = H(0xFAFAFA),
+                Outline = H(0x71717A), OutlineVariant = H(0x3F3F46),
                 Error = H(0xFFB4AB), OnError = H(0x690005), Shadow = H(0x000000),
                 Success = H(0x7DD993), SuccessWash = H(0x183A24),
                 Caution = H(0xF4BC63), CautionWash = H(0x3D2C10),
                 Urgent = H(0xFFB4AB), UrgentWash = H(0x4B1D1A),
-                Info = H(0x8DB9FF), InfoWash = H(0x15304F),
-                Neutral = H(0xAEB6C2), NeutralWash = H(0x2C333E)
+                Info = H(0xE4E4E7), InfoWash = H(0x27272A),
+                Neutral = H(0xA1A1AA), NeutralWash = H(0x27272A)
             };
         }
 

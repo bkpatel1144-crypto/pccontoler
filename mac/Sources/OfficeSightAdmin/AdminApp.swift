@@ -100,6 +100,7 @@ struct OfficeSightAdminApp: App {
             RootView()
                 .environmentObject(model)
                 .environmentObject(ui)
+                .tint(Color.ink)
                 .frame(minWidth: 760, minHeight: 520)
         }
         .defaultSize(width: 1180, height: 760)
@@ -135,20 +136,20 @@ struct OfficeSightAdminApp: App {
 
         WindowGroup("Screen", for: ViewerRef.self) { $ref in
             if let ref = ref {
-                ViewerView(ref: ref).environmentObject(model)
+                ViewerView(ref: ref).environmentObject(model).tint(Color.ink)
             }
         }
         .defaultSize(width: 1100, height: 720)
 
         WindowGroup("Files", for: FilesRef.self) { $ref in
             if let ref = ref {
-                FilesView(ref: ref).environmentObject(model)
+                FilesView(ref: ref).environmentObject(model).tint(Color.ink)
             }
         }
         .defaultSize(width: 820, height: 560)
 
         Settings {
-            SettingsView().environmentObject(model).environmentObject(ui)
+            SettingsView().environmentObject(model).environmentObject(ui).tint(Color.ink)
         }
     }
 }
@@ -165,6 +166,7 @@ struct RootView: View {
             SheetHost(sheet: sheet)
                 .environmentObject(model)
                 .environmentObject(ui)
+                .tint(Color.ink)
         }
         .alert(item: $ui.confirm) { c in
             Alert(title: Text(c.title), message: Text(c.message),
@@ -252,4 +254,13 @@ struct SettingsView: View {
         .frame(width: 460)
         .padding(.vertical, 8)
     }
+}
+
+extension Color {
+    /// OfficeSight's one accent: near-black, or a mid grey in dark mode so white button text stays readable.
+    static let ink = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(srgbRed: 0.32, green: 0.32, blue: 0.36, alpha: 1)
+            : NSColor(srgbRed: 0.094, green: 0.094, blue: 0.106, alpha: 1)
+    })
 }

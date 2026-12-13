@@ -8,12 +8,14 @@ New-Item -ItemType Directory -Force $dist | Out-Null
 $refs = '/r:System.dll', '/r:System.Core.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll',
         '/r:System.ServiceProcess.dll', '/r:System.Security.dll'
 $common = Get-ChildItem (Join-Path $root 'src\Common\*.cs') | ForEach-Object FullName
+$icon = Join-Path $root 'assets\OfficeSight.ico'   # made by tools\make-icons.ps1
+$iconArg = @(); if (Test-Path $icon) { $iconArg = @("/win32icon:$icon") }
 
 function Build($name, $folder, $target, $outDir = $dist) {
     New-Item -ItemType Directory -Force $outDir | Out-Null
     $files = $common + (Get-ChildItem (Join-Path $root "src\$folder\*.cs") | ForEach-Object FullName)
     $out = Join-Path $outDir "$name.exe"
-    & $csc /nologo /target:$target /platform:anycpu /optimize+ /warn:4 /nowarn:1591 /utf8output /codepage:65001 "/out:$out" @refs @files
+    & $csc /nologo /target:$target /platform:anycpu /optimize+ /warn:4 /nowarn:1591 /utf8output /codepage:65001 "/out:$out" @iconArg @refs @files
     if ($LASTEXITCODE -ne 0) { throw "Build failed: $name" }
     Write-Host "Built $out"
 }

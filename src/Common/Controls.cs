@@ -168,8 +168,8 @@ namespace OfficeConnect
             switch (Kind)
             {
                 case ButtonKind.Tinted:
-                    fill = Theme.HighContrast ? c.Primary : Palette.Blend(c.SurfaceHigh, c.Primary, c.IsDark ? 0.55 : 0.45);
-                    text = Theme.HighContrast ? c.OnPrimary : Palette.Readable(c.OnPrimaryContainer, fill, 4.5);
+                    fill = c.Primary;      // solid black (white in dark mode), like the website's buttons
+                    text = c.OnPrimary;
                     break;
                 case ButtonKind.Tonal:
                     fill = Card.OnSection(Parent) ? c.SurfaceHigh : c.SurfaceContainer;
@@ -200,7 +200,7 @@ namespace OfficeConnect
                 if (Enabled && (hover || down))
                 {
                     double o = down ? 0.10 : 0.05;
-                    using (var b = new SolidBrush(Palette.Alpha(toggled ? c.OnPrimary : c.OnSurface, o))) g.FillPath(b, path);
+                    using (var b = new SolidBrush(Palette.Alpha(toggled || (Kind == ButtonKind.Tinted && !statusTint.HasValue) ? c.OnPrimary : c.OnSurface, o * (Kind == ButtonKind.Tinted ? 2 : 1)))) g.FillPath(b, path);
                 }
                 if (outline != Color.Empty)
                     using (var p = new Pen(outline, 1.5f)) g.DrawPath(p, path);
@@ -487,7 +487,7 @@ namespace OfficeConnect
                 switch (Tone)
                 {
                     case CardTone.Section: return c.SurfaceContainer;
-                    case CardTone.Dark: return Color.FromArgb(17, 20, 26);
+                    case CardTone.Dark: return Color.FromArgb(18, 18, 20);
                     default: return c.SurfaceHigh;
                 }
             }

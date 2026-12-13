@@ -105,7 +105,7 @@ final class SetupController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         box.fillColor = NSColor.controlBackgroundColor
         box.contentViewMargins = NSSize(width: 14, height: 12)
         let text = wrapping("""
-        Your administrator will be able to see this Mac's screen (a blue notice shows while they watch it), use the mouse \
+        Your administrator will be able to see this Mac's screen (a black notice shows while they watch it), use the mouse \
         and keyboard to help (a red notice shows), send and collect files, see which apps and websites are used and when, \
         keep small screenshots for a few days, block some apps, websites or USB drives, lock the screen, and restart or shut down.
         The OfficeSight icon always stays in the menu bar. It never records what you type or your passwords.
@@ -136,7 +136,7 @@ final class SetupController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let b = NSButton(title: title, target: self, action: action)
             b.bezelStyle = .rounded
             b.controlSize = .large
-            if primary { b.keyEquivalent = "\r" }
+            if primary { b.keyEquivalent = "\r"; b.bezelColor = HelperUI.ink }
             views.append(b)
         }
         let row = NSStackView(views: views)

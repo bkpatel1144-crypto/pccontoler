@@ -87,7 +87,7 @@ ciphertext = AES-256-CBC-PKCS7(sendEnc, IV, Msg bytes)
 | getpolicy | | `policy` (fields below) |
 | setpolicy | policy fields | ok |
 | power | a = restart / shutdown / cancel / logoff | ok |
-| mode | m = view / control / none | ok (drives the blue/red notice) |
+| mode | m = view / control / none | ok (drives the black/red notice) |
 | mouse | x, y (0–1 over all screens), a = move/down/up, b = left/right/middle | none (fire and forget) |
 | wheel | d (Windows units, 120 = one notch, + = up) | none |
 | key | vk (Windows virtual-key code), down, ext | none |

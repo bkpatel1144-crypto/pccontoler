@@ -38,7 +38,7 @@ STEP 2 - TELL YOUR EMPLOYEES
 Before you install, tell employees in writing that company computers are monitored.
 OfficeSight is never hidden:
  - its icon (an eye) is always in the menu bar
- - a BLUE notice shows at the top of the screen while you watch it
+ - a BLACK notice shows at the top of the screen while you watch it
  - a RED notice shows while you control the mouse and keyboard
  - it never records keystrokes or passwords
 

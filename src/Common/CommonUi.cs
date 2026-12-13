@@ -38,12 +38,12 @@ namespace OfficeConnect
 
         static Icon appIcon;
 
-        /// <summary>A small monitor glyph on a blue tile, drawn at runtime so no icon files are needed.</summary>
+        /// <summary>The OfficeSight logo (a white lens on a black tile, as on the website), drawn at runtime so no icon files are needed.</summary>
         public static Icon AppIcon
         {
             get
             {
-                if (appIcon == null) appIcon = MakeIcon(Color.FromArgb(0, 95, 184));
+                if (appIcon == null) appIcon = MakeIcon(Color.FromArgb(9, 9, 11));
                 return appIcon;
             }
         }
@@ -60,13 +60,12 @@ namespace OfficeConnect
                     using (var b = new SolidBrush(color))
                         g.FillPath(b, path);
                     using (var w = new SolidBrush(Color.White))
-                    {
-                        g.FillRectangle(w, 6, 7, 20, 13);
-                        g.FillRectangle(w, 14, 20, 4, 4);
-                        g.FillRectangle(w, 10, 24, 12, 2);
-                    }
                     using (var c = new SolidBrush(color))
-                        g.FillRectangle(c, 8, 9, 16, 9);
+                    {
+                        g.FillEllipse(w, 6.5f, 6.5f, 19, 19);   // lens ring
+                        g.FillEllipse(c, 9.5f, 9.5f, 13, 13);
+                        g.FillEllipse(w, 13, 13, 6, 6);         // pupil
+                    }
                 }
                 return Icon.FromHandle(bmp.GetHicon());
             }
