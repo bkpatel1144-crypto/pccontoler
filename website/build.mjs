@@ -821,7 +821,7 @@ ${pages.map((p) => `  <url><loc>${SITE}${p.path === "/" ? "/" : p.path}</loc><la
 `);
 writeFileSync(join(pub, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
 writeFileSync(join(pub, "site.webmanifest"), JSON.stringify({
-  name: "OfficeSight", short_name: "OfficeSight", start_url: "/", display: "standalone", background_color: "#f8fafd", theme_color: "#1a73e8",
+  name: "OfficeSight", short_name: "OfficeSight", start_url: "/", display: "standalone", background_color: "#f8fafd", theme_color: "#18181b",
   icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png" }],
 }, null, 2));
 writeFileSync(join(pub, "llms.txt"), `# OfficeSight
