@@ -117,7 +117,7 @@ public final class Msg {
     public init() {}
     public init(_ op: String) { set("op", op) }
 
-    public var op: String { get("op") ?? "" }
+    public var op: String { self.get("op") ?? "" }   // "self." so Swift does not read get( as a getter block
 
     public func get(_ key: String) -> String? { values[key] }
 
