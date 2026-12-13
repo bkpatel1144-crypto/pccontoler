@@ -15,12 +15,16 @@ Several Wi-Fi networks in the office (more than one router)? See
 
 FIRST TIME YOU OPEN EITHER APP
 ------------------------------
-The Mac apps are not notarized by Apple yet, so macOS says it can't check them.
+The Mac apps are not signed by Apple yet, so macOS stops them the first time.
+This works on every macOS version (13 Ventura and newer):
   1. Unzip the download and drag the app into your Applications folder.
-  2. Right-click (or Control-click) the app and choose "Open", then "Open" again.
-     On macOS 15 or newer: try to open it once, then go to
-     System Settings > Privacy & Security, scroll down and click "Open Anyway".
-You only need to do this once per Mac.
+  2. Double-click the app. macOS says it can't check it: click "Done" (or "OK").
+     Do NOT click "Move to Bin".
+  3. Open System Settings > Privacy & Security. Scroll down to "Security".
+     Next to "OfficeSight ... was blocked", click "Open Anyway".
+  4. Click "Open Anyway" again and type your Mac password.
+You only need to do this once per app, per Mac. (On macOS 13 and 14 you can
+also right-click the app and choose "Open" instead.)
 
 
 STEP 1 - YOUR MAC (admin)

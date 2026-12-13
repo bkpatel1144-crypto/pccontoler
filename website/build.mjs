@@ -282,7 +282,7 @@ const faqs = [
   ["How many computers can I watch?", "As many as are on your network. Thumbnails only refresh while you are looking at them, so the app stays light on every computer."],
   ["How heavy is it on the employee's computer?", "Very light. When nobody is watching it uses almost no processor time and a few megabytes of memory. It only captures the screen when you look at it."],
   ["Is the connection secure?", "Yes. Everything between the apps is encrypted (AES-256) and signed (HMAC-SHA256) with a key made from your office password. Without the password nobody can see or control anything."],
-  ["Why does my Mac say the app is from an unidentified developer?", "The Mac apps are not yet notarized by Apple. The first time, right-click the app and choose Open, or allow it in System Settings → Privacy & Security. The setup guide shows each step."],
+  ["Why does my Mac say it can't check the app?", "The Mac apps are not signed by Apple yet. The first time, double-click the app and click Done, then go to System Settings → Privacy & Security, click Open Anyway and type your Mac password. You do this once per app on each Mac. Signed versions that open normally are on the way."],
 ];
 
 const faqHtml = (list) => `<div class="faq">${list.map(([q, a]) => `
@@ -540,7 +540,7 @@ pages.push({
       ${dlCard("Mac", "Admin", files.adminMac, ["For your MacBook or iMac", "Same features as the Windows admin", "Sees Windows PCs and Macs"], true)}
       ${dlCard("Mac", "Employee", files.employeeMac, ["For each office Mac", "Starts by itself, comes back if stopped", "Asks for Screen Recording and Accessibility once"], false)}
     </div>
-    <div class="notice warn" style="margin-top:24px">${I.info}<div><strong>First time opening on a Mac</strong><p style="margin:6px 0 0">The Mac apps are not notarized by Apple yet. Right-click the app and choose <b>Open</b>, then <b>Open</b> again. Or go to System Settings → Privacy &amp; Security and click <b>Open Anyway</b>.</p></div></div>
+    <div class="notice warn" style="margin-top:24px">${I.info}<div><strong>First time opening on a Mac</strong><p style="margin:6px 0 0">The Mac apps are not signed by Apple yet, so macOS stops them once. Double-click the app and click <b>Done</b> (not Move to Bin). Then open System Settings → <b>Privacy &amp; Security</b>, scroll to Security, click <b>Open Anyway</b> and type your Mac password. Once per app, on each Mac. <a href="/setup#mac">Step by step</a></p></div></div>
   </div>
 </section>
 <section>
@@ -587,7 +587,7 @@ pages.push({
     <h2 id="admin">1. Install the admin app on your computer</h2>
     <ol>
       <li><a href="/download">Download</a> the admin app for your system and unzip it.</li>
-      <li><b>Windows:</b> open <code>OfficeSightAdmin.exe</code>. <b>Mac:</b> drag <b>OfficeSight Admin</b> to Applications, right-click it and choose Open.</li>
+      <li><b>Windows:</b> open <code>OfficeSightAdmin.exe</code>. <b>Mac:</b> drag <b>OfficeSight Admin</b> to Applications and open it. The first time, allow it in System Settings → Privacy &amp; Security → <b>Open Anyway</b> (see step 4).</li>
       <li>Create the <b>office password</b>. Use at least 8 characters and keep it secret: anyone with it can see the computers.</li>
       <li>If Windows asks about network access, allow <b>Private networks</b>. On a Mac, allow <b>Local Network</b> access.</li>
     </ol>
@@ -606,7 +606,8 @@ pages.push({
     <h2 id="mac">4. Install on each Mac</h2>
     <ol>
       <li><a href="/download#mac">Download</a> the employee app for Mac, unzip it and drag <b>OfficeSight Agent</b> to Applications.</li>
-      <li>Right-click it, choose <b>Open</b>, then <b>Open</b> again (needed once, because the app isn't notarized by Apple yet).</li>
+      <li>Double-click it. macOS says it can't check the app, because it isn't signed by Apple yet: click <b>Done</b> (not Move to Bin).</li>
+      <li>Open System Settings → <b>Privacy &amp; Security</b>, scroll down to Security and click <b>Open Anyway</b> next to OfficeSight Agent. Click <b>Open Anyway</b> again and type the Mac's password. Needed once per Mac.</li>
       <li>Type the office password and click <b>Install</b>. Type the Mac's administrator password when asked.</li>
       <li>In the checklist, click <b>Open Screen Recording settings</b> and turn on <b>OfficeSight Agent</b>. Do the same for <b>Accessibility</b> (needed for remote control).</li>
       <li>If macOS asks whether OfficeSight Agent may access the Desktop folder, click <b>Allow</b> (needed for sending and collecting files).</li>
