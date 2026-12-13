@@ -7,7 +7,7 @@ LocalNet, NetworkScanner). Its tests (`Tests/OfficeSightCoreTests`) check it aga
 
 ## Build constraints
 
-- Swift Package, `swift-tools-version:5.7`, deployment target **macOS 13**. Built on GitHub Actions `macos-14`
+- Swift Package, `swift-tools-version:5.7`, deployment target **macOS 13**. Built on GitHub Actions `macos-15`
   (Xcode 15, Swift 5.9, macOS 14 SDK) by `build-mac.sh`, which wraps the two executables in `.app` bundles,
   signs them ad hoc and zips them.
 - No third-party packages. Only Apple frameworks: Foundation, AppKit, SwiftUI, CoreGraphics, ImageIO,
