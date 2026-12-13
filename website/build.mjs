@@ -2,10 +2,12 @@
 // structured data, Open Graph tags, and the sitemap, robots.txt and llms.txt are generated.
 // Run: node build.mjs     (then: firebase deploy --only hosting:officesight)
 import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, copyFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
+const CSS_HASH = createHash("sha256").update(readFileSync(join(here, "src", "site.css"))).digest("hex").slice(0, 10);   // new file name on every change, so browsers never keep an old look
 const pub = join(here, "public");
 const SITE = "https://officesight-app.web.app";
 const VERSION = "1.3.0";
@@ -50,8 +52,14 @@ const I = {
   download: svg('<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>'),
   wake: svg('<path d="M12 3v3M5.6 5.6l2.1 2.1M3 12h3M18 12h3M16.3 7.7l2.1-2.1"/><circle cx="12" cy="14" r="4"/><path d="M8 21h8"/>'),
   globe: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'),
-  menu: svg('<path d="M4 7h16M4 12h16M4 17h16"/>', ' width="22" height="22"'),
+  menu: svg('<path d="M4 7h16M4 12h16M4 17h16"/>', ' width="20" height="20"'),
+  arrow: svg('<path d="M5 12h14M13 6l6 6-6 6"/>', ' class="arrow"'),
+  moon: svg('<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>', ' class="moon"'),
+  sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', ' class="sun"'),
 };
+
+// The OfficeSight mark: a rounded square with a lens cut out. Takes the text colour, so it is black on light and white on dark.
+const LOGO = `<svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M8 0h16a8 8 0 0 1 8 8v16a8 8 0 0 1-8 8H8a8 8 0 0 1-8-8V8a8 8 0 0 1 8-8zM16 6.5a9.5 9.5 0 1 0 0 19a9.5 9.5 0 1 0 0-19zM16 9.5a6.5 6.5 0 1 1 0 13a6.5 6.5 0 1 1 0-13zM16 13a3 3 0 1 0 0 6a3 3 0 1 0 0-6z"/></svg>`;
 
 // ---------- shared chrome ----------
 const NAV = [
@@ -64,24 +72,27 @@ const NAV = [
 
 const header = (path) => `
 <a class="skip" href="#main">Skip to content</a>
-<div class="announce">New in ${VERSION}: OfficeSight now runs on Macs too, with a network map of every computer. <a href="/download">Get it free</a></div>
 <header class="header">
   <div class="header-bar">
-    <a class="brand" href="/" aria-label="OfficeSight home"><img src="/icon-192.png" alt="" width="32" height="32">OfficeSight</a>
+    <a class="brand" href="/" aria-label="OfficeSight home">${LOGO}OfficeSight</a>
     <nav class="nav" id="nav" aria-label="Main">
       ${NAV.map(([href, text]) => `<a href="${href}"${path === href ? ' aria-current="page"' : ""}>${text}</a>`).join("\n      ")}
     </nav>
-    <a class="btn btn-primary btn-small header-cta" href="/download">Download</a>
-    <button class="menu-btn" type="button" aria-controls="nav" aria-expanded="false" aria-label="Open menu">${I.menu}</button>
+    <div class="header-tools">
+      <button class="icon-btn theme-btn" type="button" aria-label="Switch between light and dark">${I.moon}${I.sun}</button>
+      <a class="btn btn-primary btn-small header-cta" href="/download">Download${I.arrow}</a>
+      <button class="icon-btn menu-btn" type="button" aria-controls="nav" aria-expanded="false" aria-label="Open menu">${I.menu}</button>
+    </div>
   </div>
-</header>`;
+</header>
+<div class="announce"><a href="/setup#wifi"><b>New</b><span>Computers on every office Wi-Fi, in one list</span><span class="go">↗</span></a></div>`;
 
 const footer = `
 <footer class="footer">
   <div class="wrap">
     <div class="footer-grid">
       <div>
-        <a class="brand" href="/"><img src="/icon-192.png" alt="" width="32" height="32">OfficeSight</a>
+        <a class="brand" href="/">${LOGO}OfficeSight</a>
         <p class="about">See, help and look after every office computer, Windows and Mac, from one app. Free, private to your office network, and open about what it shows.</p>
       </div>
       <div>
@@ -128,6 +139,13 @@ const footer = `
 
 const script = `<script>
 (() => {
+  const t = document.querySelector('.theme-btn');
+  if (t) t.addEventListener('click', () => {
+    const dark = getComputedStyle(document.documentElement).colorScheme === 'dark';
+    const next = dark ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('theme', next); } catch (e) {}
+  });
   const b = document.querySelector('.menu-btn'), n = document.getElementById('nav');
   if (b && n) b.addEventListener('click', () => { const o = n.classList.toggle('open'); b.setAttribute('aria-expanded', o); b.setAttribute('aria-label', o ? 'Close menu' : 'Open menu'); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && n && n.classList.contains('open')) { n.classList.remove('open'); b.setAttribute('aria-expanded', 'false'); b.focus(); } });
@@ -164,7 +182,9 @@ function page({ path, title, description, body, schema = [], ogType = "website" 
 <title>${title}</title>
 <meta name="description" content="${description}">
 <link rel="canonical" href="${url}">
-<meta name="theme-color" content="#1a73e8">
+<meta name="theme-color" content="#fdfdfd" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c0c0e" media="(prefers-color-scheme: dark)">
+<script>try { const t = localStorage.getItem('theme'); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <meta name="color-scheme" content="light dark">
 <meta property="og:type" content="${ogType}">
 <meta property="og:site_name" content="OfficeSight">
@@ -175,10 +195,11 @@ function page({ path, title, description, body, schema = [], ogType = "website" 
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-64.png" sizes="64x64" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
-<link rel="stylesheet" href="/assets/site.css?v=${VERSION}">
+<link rel="stylesheet" href="/assets/site.css?v=${CSS_HASH}">
 ${ld.map((o) => `<script type="application/ld+json">${JSON.stringify(o)}</script>`).join("\n")}
 </head>
 <body>
@@ -246,7 +267,7 @@ const featureTiles = (list) => list.map(([icon, title, text]) => `
 
 const downloadButtons = () => `
       <div class="ctas">
-        <a class="btn btn-primary" href="/download#windows">${I.windows}Download for Windows</a>
+        <a class="btn btn-primary" href="/download#windows">${I.windows}Download for Windows${I.arrow}</a>
         <a class="btn btn-tonal" href="/download#mac" data-os-swap>${I.apple}Download for Mac</a>
       </div>`;
 
@@ -310,8 +331,8 @@ pages.push({
   body: `
 <section class="hero">
   <div class="wrap">
-    <a class="pill" href="/features#windows-and-mac"><b>New</b> Macs and a network map, in version ${VERSION}</a>
-    <h1>Every office computer, <span class="gradient-text">in one view.</span></h1>
+    <a class="pill" href="/features#windows-and-mac"><b>Free</b> Windows and Mac, version ${VERSION} <span class="go">→</span></a>
+    <h1>Every office computer. <span class="soft">In one view.</span></h1>
     <p class="lead">See every screen live, take control to help, send files, and set rules that keep work on track. On Windows and Mac, over your own office network, for free.</p>
     ${downloadButtons()}
     <p class="cta-note">No account. No cloud. Install in about two minutes per computer.</p>
@@ -320,11 +341,11 @@ pages.push({
 </section>
 
 <section class="band tight">
-  <div class="wrap grid grid-4" style="text-align:center">
-    <div><h3 style="margin:0">Windows + Mac</h3><p class="muted" style="margin:4px 0 0">Both directions</p></div>
-    <div><h3 style="margin:0">AES-256</h3><p class="muted" style="margin:4px 0 0">Encrypted end to end</p></div>
-    <div><h3 style="margin:0">0 cloud</h3><p class="muted" style="margin:4px 0 0">Stays on your network</p></div>
-    <div><h3 style="margin:0">Always visible</h3><p class="muted" style="margin:4px 0 0">Employees can see it</p></div>
+  <div class="wrap stats">
+    <div><h3>Windows + Mac</h3><p>Both directions</p></div>
+    <div><h3>AES-256</h3><p>Encrypted end to end</p></div>
+    <div><h3>0 cloud</h3><p>Stays on your network</p></div>
+    <div><h3>Always visible</h3><p>Employees can see it</p></div>
   </div>
 </section>
 
@@ -332,12 +353,12 @@ pages.push({
   <div class="wrap">
     <div class="section-head">
       <span class="eyebrow">Everything you need</span>
-      <h2>Look after the whole office without leaving your desk.</h2>
+      <h2>Look after the whole office. <span class="soft">Without leaving your desk.</span></h2>
       <p class="lead">The tools IT teams use in big companies, made simple enough for a clinic, a shop or a small office.</p>
     </div>
     <div class="grid grid-3">${featureTiles(features.slice(0, 6))}
     </div>
-    <p style="margin-top:28px"><a href="/features">See all features</a></p>
+    <p class="more"><a href="/features">See all features</a></p>
   </div>
 </section>
 
@@ -345,7 +366,7 @@ pages.push({
   <div class="wrap split">
     <div>
       <span class="eyebrow">Network map</span>
-      <h2>Know exactly what is on your network.</h2>
+      <h2>Know what is on your network. <span class="soft">Every device.</span></h2>
       <p class="lead">The sidebar lists every Windows PC and Mac running OfficeSight, groups you create like Reception or Lab, and every other device it finds: phones, printers, routers and computers that still need the app.</p>
       <ul class="checks">
         <li>${I.check}<span>Green, amber and grey dots show who is working, away or off.</span></li>
@@ -372,14 +393,14 @@ pages.push({
   <div class="wrap">
     <div class="section-head center">
       <span class="eyebrow">How it works</span>
-      <h2>Set up in three steps.</h2>
+      <h2>Set up in three steps. <span class="soft">About two minutes each.</span></h2>
     </div>
     <div class="grid grid-3 steps">
       <div class="step reveal"><h3>Install the admin app</h3><p class="muted">On your own computer, Windows or Mac. Create an office password.</p></div>
       <div class="step reveal"><h3>Install the employee app</h3><p class="muted">On each office computer, type the same office password. It starts by itself after every restart.</p></div>
       <div class="step reveal"><h3>Open the admin app</h3><p class="muted">Every computer appears on its own. Watch, help, send files and set rules.</p></div>
     </div>
-    <p style="text-align:center;margin-top:32px"><a href="/setup">Read the full setup guide</a></p>
+    <p class="more"><a href="/setup">Read the full setup guide</a></p>
   </div>
 </section>
 
@@ -387,7 +408,7 @@ pages.push({
   <div class="wrap split">
     <div>
       <span class="eyebrow">Open by design</span>
-      <h2>Monitoring your team can trust.</h2>
+      <h2>Monitoring your team can trust. <span class="soft">Nothing hidden.</span></h2>
       <p class="lead">OfficeSight is built for fair, open supervision of company computers, not for spying.</p>
       <ul class="checks">
         <li>${I.check}<span>The OfficeSight icon is always visible on every computer.</span></li>
@@ -403,16 +424,16 @@ pages.push({
 
 <section>
   <div class="wrap">
-    <div class="section-head"><span class="eyebrow">Questions</span><h2>Good to know</h2></div>
+    <div class="section-head"><span class="eyebrow">Questions</span><h2>Good to know. <span class="soft">Before you start.</span></h2></div>
     ${faqHtml(faqs.slice(0, 6))}
-    <p style="margin-top:24px"><a href="/faq">More answers</a></p>
+    <p class="more"><a href="/faq">More answers</a></p>
   </div>
 </section>
 
-<section class="tight">
-  <div class="wrap">
+<section class="final-wrap">
+  <div>
     <div class="final">
-      <h2>Start with one computer today.</h2>
+      <h2>Start with one computer today. <span class="soft">Add the rest tomorrow.</span></h2>
       <p>Free for every computer in your office. Takes a couple of minutes.</p>
       ${downloadButtons()}
     </div>
@@ -429,7 +450,7 @@ pages.push({
 <section class="page-hero hero">
   <div class="wrap">
     <span class="eyebrow">Features</span>
-    <h1>Everything you need to <span class="gradient-text">run the office.</span></h1>
+    <h1>Everything you need. <span class="soft">To run the office.</span></h1>
     <p class="lead">One admin app for every computer, with the same features on Windows and Mac.</p>
     ${downloadButtons()}
   </div>
@@ -442,7 +463,7 @@ pages.push({
   <div class="wrap split">
     <div>
       <span class="eyebrow">Rules</span>
-      <h2>Keep work time for work.</h2>
+      <h2>Keep work time for work. <span class="soft">Breaks stay free.</span></h2>
       <p class="lead">Set the rules once. Every computer keeps them, even when the admin app is closed or the computer was off when you saved them.</p>
       <ul class="checks">
         <li>${I.check}<span><b>Block apps</b> such as games or chat. They close as soon as they open, and you get an alert.</span></li>
@@ -456,7 +477,7 @@ pages.push({
 </section>
 <section id="windows-and-mac">
   <div class="wrap">
-    <div class="section-head"><span class="eyebrow">Windows and Mac</span><h2>Same features, both ways.</h2><p class="lead">Mix Windows PCs and Macs freely. The admin app on either system sees and controls both.</p></div>
+    <div class="section-head"><span class="eyebrow">Windows and Mac</span><h2>Same features. <span class="soft">Both ways.</span></h2><p class="lead">Mix Windows PCs and Macs freely. The admin app on either system sees and controls both.</p></div>
     <table class="compare">
       <thead><tr><th>Feature</th><th>Windows</th><th>Mac</th></tr></thead>
       <tbody>
@@ -478,7 +499,7 @@ pages.push({
   <div class="wrap split">
     <div>
       <span class="eyebrow">Light on every computer</span>
-      <h2>Built to stay out of the way.</h2>
+      <h2>Built to stay out of the way. <span class="soft">Light on every computer.</span></h2>
       <p class="lead">The employee app only captures the screen while you are looking at it. When nobody watches, it uses almost no processor time and a few megabytes of memory.</p>
     </div>
     <ul class="checks">
@@ -499,7 +520,7 @@ pages.push({
 <section class="page-hero hero">
   <div class="wrap">
     <span class="eyebrow">Download</span>
-    <h1>Get <span class="gradient-text">OfficeSight ${VERSION}</span></h1>
+    <h1>Get OfficeSight. <span class="soft">Version ${VERSION}, free.</span></h1>
     <p class="lead">Two apps: the <b>admin app</b> for you, and the <b>employee app</b> for every office computer. Use the same office password on all of them.</p>
   </div>
 </section>
@@ -556,7 +577,7 @@ pages.push({
 <section class="page-hero">
   <div class="wrap doc">
     <span class="eyebrow">Setup guide</span>
-    <h1>Set up OfficeSight</h1>
+    <h1>Set up OfficeSight. <span class="soft">Step by step.</span></h1>
     <p class="lead">About two minutes per computer. You need an administrator account on each computer. Several Wi-Fi networks work too.</p>
     <nav class="toc" aria-label="On this page"><a href="#admin">1. Admin app</a><a href="#employees">2. Tell employees</a><a href="#windows">3. Windows computers</a><a href="#mac">4. Macs</a><a href="#wifi">5. Several Wi-Fi networks</a><a href="#use">6. Daily use</a><a href="#troubleshooting">Troubleshooting</a><a href="#uninstall">Uninstall</a></nav>
   </div>
@@ -643,7 +664,7 @@ pages.push({
 <section class="page-hero hero">
   <div class="wrap">
     <span class="eyebrow">Security and privacy</span>
-    <h1>Your office data <span class="gradient-text">stays in your office.</span></h1>
+    <h1>Your office data. <span class="soft">Stays in your office.</span></h1>
     <p class="lead">OfficeSight has no servers and no accounts. The apps talk directly to each other on your network, encrypted with a key only your office password can make.</p>
   </div>
 </section>
@@ -658,7 +679,7 @@ pages.push({
 <section class="band">
   <div class="wrap split">
     <div>
-      <h2>What OfficeSight never does</h2>
+      <h2>What OfficeSight never does. <span class="soft">Ever.</span></h2>
       <ul class="checks">
         <li>${I.check}<span>Never records keystrokes or passwords.</span></li>
         <li>${I.check}<span>Never runs hidden or pretends to be something else.</span></li>
@@ -683,7 +704,7 @@ pages.push({
 <section class="page-hero">
   <div class="wrap">
     <span class="eyebrow">FAQ</span>
-    <h1>Questions and answers</h1>
+    <h1>Questions. <span class="soft">And straight answers.</span></h1>
     <p class="lead">Can't find your answer? See the <a href="/setup#troubleshooting">troubleshooting guide</a>.</p>
   </div>
 </section>
@@ -698,7 +719,7 @@ pages.push({
 <section class="page-hero">
   <div class="wrap doc">
     <span class="eyebrow">Release notes</span>
-    <h1>What's new</h1>
+    <h1>What's new. <span class="soft">Every release.</span></h1>
     <h2>Version ${VERSION} <span class="muted" style="font-size:18px;font-weight:400">· ${RELEASED}</span></h2>
     <ul>
       <li>Mac apps: the employee app and the admin app for macOS 13 or newer, with the same features as Windows.</li>
@@ -766,7 +787,7 @@ pages.push({
 <section class="page-hero">
   <div class="wrap doc">
     <span class="eyebrow">Contact</span>
-    <h1>Get help</h1>
+    <h1>Get help. <span class="soft">We'll sort it out.</span></h1>
     <p class="lead">Most questions are answered in a minute by the guides below.</p>
     <div class="grid grid-2" style="margin-top:24px">
       <a class="tile" href="/setup" style="text-decoration:none;color:inherit"><div class="icon">${I.files}</div><h3>Setup guide</h3><p>Installing on Windows and Mac, permissions and daily use.</p></a>

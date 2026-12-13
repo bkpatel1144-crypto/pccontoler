@@ -6,7 +6,9 @@
 <title>OfficeSight FAQ: Monitoring, Mac Support, Security and Setup</title>
 <meta name="description" content="Answers about OfficeSight: price, Mac support, internet needs, employee notices, keystrokes, security, performance and the first launch on a Mac.">
 <link rel="canonical" href="https://officesight-app.web.app/faq">
-<meta name="theme-color" content="#1a73e8">
+<meta name="theme-color" content="#fdfdfd" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c0c0e" media="(prefers-color-scheme: dark)">
+<script>try { const t = localStorage.getItem('theme'); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <meta name="color-scheme" content="light dark">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="OfficeSight">
@@ -17,10 +19,11 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-64.png" sizes="64x64" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
-<link rel="stylesheet" href="/assets/site.css?v=1.3.0">
+<link rel="stylesheet" href="/assets/site.css?v=0d7d87aec7">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"OfficeSight","url":"https://officesight-app.web.app","logo":"https://officesight-app.web.app/icon-512.png"}</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is OfficeSight free?","acceptedAnswer":{"@type":"Answer","text":"Yes. There is no subscription, no account and no limit on the number of computers."}},{"@type":"Question","name":"Does it work on Mac?","acceptedAnswer":{"@type":"Answer","text":"Yes. Both apps run on Windows 10 and 11 and on macOS 13 Ventura or newer, on Apple silicon and Intel. A Windows admin can watch Macs and a Mac admin can watch Windows PCs."}},{"@type":"Question","name":"Do the computers need the internet?","acceptedAnswer":{"@type":"Answer","text":"No. OfficeSight works on your office network (Wi-Fi or cable). Screens, files and reports go straight from each computer to the admin app and never through the internet or any cloud server."}},{"@type":"Question","name":"Will employees know?","acceptedAnswer":{"@type":"Answer","text":"Yes, and they should. A small OfficeSight icon is always visible, a blue notice appears while you view a screen, and a red notice while you control it. You must tell employees in writing before you install it; the setup guide includes a short notice you can use."}},{"@type":"Question","name":"Does it record keystrokes or passwords?","acceptedAnswer":{"@type":"Answer","text":"No. OfficeSight never logs keystrokes, never captures passwords and has no hidden mode."}},{"@type":"Question","name":"Can an employee turn it off?","acceptedAnswer":{"@type":"Answer","text":"Not without the office password and an administrator account. On Windows it runs as a protected service. On a Mac, if it is stopped, it starts again and you get an alert."}},{"@type":"Question","name":"Our office has several Wi-Fi networks. Does it work?","acceptedAnswer":{"@type":"Answer","text":"Yes. Computers on the same Wi-Fi as the admin app appear by themselves. A computer on another Wi-Fi (another router) connects to the admin app instead: put the admin computer on the main Wi-Fi, then type its address once on that computer under Other Wi-Fi. The admin app groups computers by network, and you can name each one. The setup guide shows each step."}},{"@type":"Question","name":"How many computers can I watch?","acceptedAnswer":{"@type":"Answer","text":"As many as are on your network. Thumbnails only refresh while you are looking at them, so the app stays light on every computer."}},{"@type":"Question","name":"How heavy is it on the employee's computer?","acceptedAnswer":{"@type":"Answer","text":"Very light. When nobody is watching it uses almost no processor time and a few megabytes of memory. It only captures the screen when you look at it."}},{"@type":"Question","name":"Is the connection secure?","acceptedAnswer":{"@type":"Answer","text":"Yes. Everything between the apps is encrypted (AES-256) and signed (HMAC-SHA256) with a key made from your office password. Without the password nobody can see or control anything."}},{"@type":"Question","name":"Why does my Mac say the app is from an unidentified developer?","acceptedAnswer":{"@type":"Answer","text":"The Mac apps are not yet notarized by Apple. The first time, right-click the app and choose Open, or allow it in System Settings → Privacy & Security. The setup guide shows each step."}}]}</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://officesight-app.web.app/"},{"@type":"ListItem","position":2,"name":"OfficeSight FAQ: Monitoring, Mac Support, Security and Setup","item":"https://officesight-app.web.app/faq"}]}</script>
@@ -28,10 +31,9 @@
 <body>
 
 <a class="skip" href="#main">Skip to content</a>
-<div class="announce">New in 1.3.0: OfficeSight now runs on Macs too, with a network map of every computer. <a href="/download">Get it free</a></div>
 <header class="header">
   <div class="header-bar">
-    <a class="brand" href="/" aria-label="OfficeSight home"><img src="/icon-192.png" alt="" width="32" height="32">OfficeSight</a>
+    <a class="brand" href="/" aria-label="OfficeSight home"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M8 0h16a8 8 0 0 1 8 8v16a8 8 0 0 1-8 8H8a8 8 0 0 1-8-8V8a8 8 0 0 1 8-8zM16 6.5a9.5 9.5 0 1 0 0 19a9.5 9.5 0 1 0 0-19zM16 9.5a6.5 6.5 0 1 1 0 13a6.5 6.5 0 1 1 0-13zM16 13a3 3 0 1 0 0 6a3 3 0 1 0 0-6z"/></svg>OfficeSight</a>
     <nav class="nav" id="nav" aria-label="Main">
       <a href="/features">Features</a>
       <a href="/download">Download</a>
@@ -39,16 +41,20 @@
       <a href="/security">Security</a>
       <a href="/faq" aria-current="page">FAQ</a>
     </nav>
-    <a class="btn btn-primary btn-small header-cta" href="/download">Download</a>
-    <button class="menu-btn" type="button" aria-controls="nav" aria-expanded="false" aria-label="Open menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="22" height="22"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <div class="header-tools">
+      <button class="icon-btn theme-btn" type="button" aria-label="Switch between light and dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="moon"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+      <a class="btn btn-primary btn-small header-cta" href="/download">Download<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="arrow"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <button class="icon-btn menu-btn" type="button" aria-controls="nav" aria-expanded="false" aria-label="Open menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="20" height="20"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
   </div>
 </header>
+<div class="announce"><a href="/setup#wifi"><b>New</b><span>Computers on every office Wi-Fi, in one list</span><span class="go">↗</span></a></div>
 <main id="main">
 
 <section class="page-hero">
   <div class="wrap">
     <span class="eyebrow">FAQ</span>
-    <h1>Questions and answers</h1>
+    <h1>Questions. <span class="soft">And straight answers.</span></h1>
     <p class="lead">Can't find your answer? See the <a href="/setup#troubleshooting">troubleshooting guide</a>.</p>
   </div>
 </section>
@@ -71,7 +77,7 @@
   <div class="wrap">
     <div class="footer-grid">
       <div>
-        <a class="brand" href="/"><img src="/icon-192.png" alt="" width="32" height="32">OfficeSight</a>
+        <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M8 0h16a8 8 0 0 1 8 8v16a8 8 0 0 1-8 8H8a8 8 0 0 1-8-8V8a8 8 0 0 1 8-8zM16 6.5a9.5 9.5 0 1 0 0 19a9.5 9.5 0 1 0 0-19zM16 9.5a6.5 6.5 0 1 1 0 13a6.5 6.5 0 1 1 0-13zM16 13a3 3 0 1 0 0 6a3 3 0 1 0 0-6z"/></svg>OfficeSight</a>
         <p class="about">See, help and look after every office computer, Windows and Mac, from one app. Free, private to your office network, and open about what it shows.</p>
       </div>
       <div>
@@ -117,6 +123,13 @@
 </footer>
 <script>
 (() => {
+  const t = document.querySelector('.theme-btn');
+  if (t) t.addEventListener('click', () => {
+    const dark = getComputedStyle(document.documentElement).colorScheme === 'dark';
+    const next = dark ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('theme', next); } catch (e) {}
+  });
   const b = document.querySelector('.menu-btn'), n = document.getElementById('nav');
   if (b && n) b.addEventListener('click', () => { const o = n.classList.toggle('open'); b.setAttribute('aria-expanded', o); b.setAttribute('aria-label', o ? 'Close menu' : 'Open menu'); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && n && n.classList.contains('open')) { n.classList.remove('open'); b.setAttribute('aria-expanded', 'false'); b.focus(); } });
