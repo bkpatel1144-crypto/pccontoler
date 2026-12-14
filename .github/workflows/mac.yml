@@ -79,6 +79,50 @@ jobs:
           echo "--- agent audit log ---"; cat "$DATA/audit.log" 2>/dev/null
           [ "$R1" = 0 ] && [ "$R2" = 0 ]
 
+      # Phones and Macs together: the phone-side client (android/selftest, the code the Android admin app uses)
+      # against this Mac's agent, and the Mac admin's self-test against a pretend phone running the real phone agent code.
+      - uses: actions/setup-java@v5
+        if: (success() || failure()) && steps.start.outcome == 'success'
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Phones and Macs together
+        if: (success() || failure()) && steps.start.outcome == 'success'
+        timeout-minutes: 15
+        env:
+          ANDROID_HOME: ''          # only the plain-Kotlin parts are needed here
+          ANDROID_SDK_ROOT: ''
+        run: |
+          LOG="$RUNNER_TEMP/4-phones.log"
+          AGENT="mac/.build/stage/OfficeSight Agent.app/Contents/MacOS/OfficeSight Agent"
+          ADMIN="mac/.build/stage/OfficeSight Admin.app/Contents/MacOS/OfficeSight Admin"
+          (cd android && chmod +x gradlew && ./gradlew --no-daemon -q :selftest:installDist) > "$RUNNER_TEMP/4-gradle.log" 2>&1 || { tail -30 "$RUNNER_TEMP/4-gradle.log"; exit 1; }
+          ST="android/selftest/build/install/officesight-selftest/lib/*"
+          DATA="$RUNNER_TEMP/os-test2"; mkdir -p "$DATA"
+          "$AGENT" service --test --password Test-Pass-1234 --port 47920 --udp 47921 --hub 127.0.0.1:47922 --data "$DATA" > "$DATA/service.log" 2>&1 &
+          SVC=$!
+          "$AGENT" helper --test --socket "$DATA/helper.sock" > "$DATA/helper.log" 2>&1 &
+          HLP=$!
+          sleep 5
+          set +e
+          echo "--- phone-side client against the Mac agent ---" | tee -a "$LOG"
+          java -cp "$ST" app.officesight.selftest.MainKt selftest 127.0.0.1 47920 47921 Test-Pass-1234 --platform macos --files --hub-port 47922 2>&1 | tee -a "$LOG"
+          R1=${PIPESTATUS[0]}
+          kill $HLP $SVC 2>/dev/null
+          P="$RUNNER_TEMP/phone"; mkdir -p "$P"
+          java -cp "$ST" app.officesight.selftest.MainKt agent --password Test-Pass-1234 --port 47930 --udp 47931 \
+            --data "$P/data" --storage "$P/storage" --hub 127.0.0.1:47932 > "$P/agent.log" 2>&1 &
+          PH=$!
+          sleep 5
+          echo "--- Mac admin against a pretend phone ---" | tee -a "$LOG"
+          "$ADMIN" --selftest 127.0.0.1 47930 47931 Test-Pass-1234 --helper --hub-port 47932 --platform android 2>&1 | tee -a "$LOG"
+          R2=${PIPESTATUS[0]}
+          kill $PH 2>/dev/null
+          msg=$(grep -E "^(PASS|FAIL|ALL|---)" "$LOG" | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=Phones and Macs together::$msg"
+          [ "$R1" = 0 ] && [ "$R2" = 0 ]
+
       - uses: actions/upload-artifact@v4
         with:
           name: OfficeSight-Mac

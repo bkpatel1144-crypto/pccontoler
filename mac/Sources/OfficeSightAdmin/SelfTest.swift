@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 import OfficeSightCore
 
-/// `OfficeSight Admin --selftest HOST PORT UDPPORT PASSWORD [--helper]`
+/// `OfficeSight Admin --selftest HOST PORT UDPPORT PASSWORD [--helper] [--hub-port N] [--platform macos|android]`
 /// End-to-end check against an agent started with `service --test` (and optionally `helper --test`), used by CI.
 enum SelfTest {
     static var failures = 0
@@ -43,6 +43,9 @@ enum SelfTest {
             exit(2)
         }
         let host = args[0], password = args[3], withHelper = args.contains("--helper")
+        // The kind of device under test: this Mac's agent (default) or a phone (the pretend phone from android/selftest).
+        let platform = args.firstIndex(of: "--platform").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } ?? "macos"
+        let phone = platform == "android"
         let key = Crypto.deriveKey(password)
         var client: AgentClient?
 
@@ -52,7 +55,7 @@ enum SelfTest {
         check("Connect and hello") {
             let c = try AgentClient.connect(host: host, port: port, key: key)
             client = c
-            try expect(c.platform == "macos", "platform \(c.platform)")
+            try expect(c.platform == platform, "platform \(c.platform)")
             try expect(c.hello.get("v") == Const.version, "version \(c.hello.get("v") ?? "")")
             try expect(!c.machine.isEmpty, "no machine name")
             return "machine=\(c.machine) os=\(c.hello.get("os") ?? "") mac=\(c.hello.get("mac") ?? "")"
@@ -63,7 +66,7 @@ enum SelfTest {
         if let i = args.firstIndex(of: "--hub-port"), i + 1 < args.count, let hubPort = UInt16(args[i + 1]) {
             check("Computer on another Wi-Fi connects to the admin") {
                 let aid = c.agentId
-                try expect(Callback.isValidId(aid) && aid.hasPrefix("m-"), "id \(aid)")
+                try expect(Callback.isValidId(aid) && aid.hasPrefix(phone ? "a-" : "m-"), "id \(aid)")
                 try expect(!(c.hello.get("net") ?? "").isEmpty && c.hello.get("via") == "direct", "hello has no network")
                 let l = try StreamListener(port: hubPort, bindAddress: "127.0.0.1")
                 defer { l.close() }
@@ -91,7 +94,7 @@ enum SelfTest {
         }
         check("PC details") {
             let m = try c.request(Msg("info"), timeout: 40)
-            try expect(m.get("platform") == "macos", "platform")
+            try expect(m.get("platform") == platform, "platform")
             try expect(m.int("cores") > 0 && m.int("ramMB") > 0, "cores/ram missing")
             return "\(m.get("os") ?? "") | \(m.get("model") ?? "") | \(m.get("cpu") ?? "") x\(m.int("cores")) | \(m.int("ramMB")) MB | disk \(m.int("diskFreeGB"))/\(m.int("diskGB")) GB"
         }
@@ -117,7 +120,7 @@ enum SelfTest {
             return try expectError({ _ = try c.request(Msg("shot").set("date", "2026-01-01").set("name", "../key")) }, contains: "name")
         }
         check("Restart refused in test mode") {
-            try expectError({ _ = try c.request(Msg("power").set("a", "restart")) }, contains: "test mode")
+            try expectError({ _ = try c.request(Msg("power").set("a", "restart")) }, contains: phone ? "restarted" : "test mode")
         }
         check("Open website refuses non-web addresses") {
             for bad in ["file:///etc/passwd", "javascript:alert(1)", "ftp://x.com", "", "http://", "smb://server/share"] {
@@ -140,7 +143,7 @@ enum SelfTest {
             _ = got.wait(timeout: .now() + 8)
             d.stop()
             guard let r = box.value else { throw Fail("no reply") }
-            try expect(r.platform == "macos" && r.port == port, "reply \(r)")
+            try expect(r.platform == platform && r.port == port, "reply \(r)")
             return "\(r.machine) / \(r.platform) / tcp \(r.port)"
         }
 
@@ -148,7 +151,7 @@ enum SelfTest {
             Thread.sleep(forTimeInterval: 2)
             check("Status with someone signed in") {
                 let m = try c.request(Msg("status"))
-                try expect(m.bool("signedIn"), "signedIn=0")
+                try expect(m.bool("signedIn") || phone, "signedIn=0")
                 return "user=\(m.get("user") ?? "") app=\(m.get("app") ?? "")"
             }
             check("Screen frame") {
@@ -166,9 +169,10 @@ enum SelfTest {
             }
             check("List disks and a folder") {
                 let roots = try c.list("", asUser: true)
-                try expect(roots.contains { $0.name == "/" }, "no /")
-                let home = try c.list("/Applications", asUser: true)
-                return "\(roots.count) roots, \(home.count) entries in /Applications"
+                try expect(phone ? !roots.isEmpty : roots.contains { $0.name == "/" }, "no roots")
+                let folder = phone ? desktop : "/Applications"
+                let home = try c.list(folder, asUser: true)
+                return "\(roots.count) roots, \(home.count) entries in \(folder)"
             }
             check("Upload + download 3.5 MB, byte-for-byte") {
                 let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("os-selftest-\(UUID().uuidString)")

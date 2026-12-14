@@ -21,6 +21,6 @@ rootProject.name = "officesight-android"
 include(":core", ":selftest", ":signer")
 
 // The two apps need the Android SDK (ANDROID_HOME, or sdk.dir in local.properties).
-val sdk = System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")
+val sdk = System.getenv("ANDROID_HOME")?.takeIf { it.isNotBlank() } ?: System.getenv("ANDROID_SDK_ROOT")?.takeIf { it.isNotBlank() }
     ?: file("local.properties").takeIf { it.exists() }?.readLines()?.firstOrNull { it.startsWith("sdk.dir=") }?.substringAfter("=")
 if (sdk != null && file(sdk).exists()) include(":agent", ":admin")
