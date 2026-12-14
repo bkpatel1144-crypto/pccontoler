@@ -35,8 +35,9 @@ public final class AgentClient {
     public var isClosed: Bool { lock.lock(); defer { lock.unlock() }; return closedFlag }
     public var machine: String { hello.get("machine") ?? host }
     public var user: String { hello.get("user") ?? "" }
-    public var platform: String { hello.get("platform") ?? "windows" }
+    public var platform: String { KnownPc.normPlatform(hello.get("platform")) }
     public var isMac: Bool { platform == "macos" }
+    public var isAndroid: Bool { platform == "android" }
 
     func readLoop() {
         defer { close() }

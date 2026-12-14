@@ -26,6 +26,8 @@ const files = {
   employeeWin: dl(`OfficeSight-Employee-${VERSION}-Windows.zip`),
   adminMac: dl(`OfficeSight-Admin-${VERSION}-Mac.zip`),
   employeeMac: dl(`OfficeSight-Employee-${VERSION}-Mac.zip`),
+  adminAndroid: dl(`OfficeSight-Admin-${VERSION}-Android.apk`),
+  employeeAndroid: dl(`OfficeSight-Employee-${VERSION}-Android.apk`),
 };
 
 // ---------- icons (inline SVG, no icon font) ----------
@@ -79,6 +81,7 @@ const PLATFORMS = [
   ["apple", "macOS (Intel)", "/download#mac", "mac-x86"],
   ["windows", "Windows (x64)", "/download#windows", "win-x86"],
   ["windows", "Windows (ARM)", "/download#windows", "win-arm"],
+  ["android", "Android", "/download#android", "android"],
 ];
 let menuCount = 0;
 const platformMenu = (label, cls) => {
@@ -115,7 +118,7 @@ const footer = `
     <div class="footer-grid">
       <div>
         <a class="brand" href="/">${LOGO}OfficeSight</a>
-        <p class="about">See, help and look after every office computer, Windows and Mac, from one app. Free, private to your office network, and open about what it shows.</p>
+        <p class="about">See, help and look after every office computer and phone, Windows, Mac and Android, from one app. Free, private to your office network, and open about what it shows.</p>
       </div>
       <div>
         <h4>Product</h4>
@@ -123,6 +126,7 @@ const footer = `
           <li><a href="/features">Features</a></li>
           <li><a href="/download">Download</a></li>
           <li><a href="/features#windows-and-mac">Windows and Mac</a></li>
+          <li><a href="/features#android">Android phones</a></li>
           <li><a href="/changelog">What's new</a></li>
         </ul>
       </div>
@@ -374,7 +378,7 @@ const features = [
   ["chat", "Messages and help requests", "Message one person or everyone. Employees can message you or ask for help from the OfficeSight icon."],
   ["lock", "Lock screens", "Lock one screen or every screen with one click, for breaks, meetings or end of day. Work stays open underneath."],
   ["wake", "Wake, restart, shut down", "Switch computers on over the network, restart them, shut them down or sign people out at the end of the day."],
-  ["laptop", "Windows and Mac", "Same features both ways. Watch Macs from a Windows PC, or the whole office from your MacBook."],
+  ["laptop", "Windows, Mac and Android", "Same features on computers. Watch Macs from a Windows PC, the whole office from your MacBook, and the office phones too."],
 ];
 
 const featureTiles = (list) => list.map(([icon, title, text]) => `
@@ -389,6 +393,7 @@ const downloadButtons = () => `
 const faqs = [
   ["Is OfficeSight free?", "Yes. There is no subscription, no account and no limit on the number of computers."],
   ["Does it work on Mac?", "Yes. Both apps run on Windows 10 and 11 and on macOS 13 Ventura or newer, on Apple silicon and Intel. A Windows admin can watch Macs and a Mac admin can watch Windows PCs."],
+  ["Does it work on Android phones?", "Yes, on office phones with Android 8 or newer. You can view the screen, help by tapping and typing, send and collect files, send messages, lock the screen, block apps and websites and see a work report. Android asks the employee to allow screen viewing after every restart, and phones can't be restarted or shut down remotely. The admin app runs on Android too."],
   ["Do the computers need the internet?", "No. OfficeSight works on your office network (Wi-Fi or cable). Screens, files and reports go straight from each computer to the admin app and never through the internet or any cloud server."],
   ["Will employees know?", "Yes, and they should. A small OfficeSight icon is always visible, a black notice appears while you view a screen, and a red notice while you control it. You must tell employees in writing before you install it; the setup guide includes a short notice you can use."],
   ["Does it record keystrokes or passwords?", "No. OfficeSight never logs keystrokes, never captures passwords and has no hidden mode."],
@@ -411,7 +416,7 @@ const faqSchema = (list) => ({
 
 const appSchema = {
   "@context": "https://schema.org", "@type": "SoftwareApplication", name: "OfficeSight",
-  applicationCategory: "BusinessApplication", operatingSystem: "Windows 10, Windows 11, macOS 13 or later",
+  applicationCategory: "BusinessApplication", operatingSystem: "Windows 10, Windows 11, macOS 13 or later, Android 8 or later",
   softwareVersion: VERSION, datePublished: RELEASED, url: SITE, downloadUrl: `${SITE}/download`, image: `${SITE}/icon-512.png`,
   description: "Free office computer monitoring and remote desktop for Windows PCs and Macs on your own network: live screens, remote control, file transfer, rules, reports and a network map.",
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
@@ -419,11 +424,11 @@ const appSchema = {
 };
 
 const dlCard = (os, role, file, bullets, recommended) => {
-  const osIcon = os === "Windows" ? I.windows : I.apple;
-  const req = os === "Windows" ? "Windows 10 or 11 · x64 and ARM" : "macOS 13 Ventura or newer · Apple silicon and Intel";
+  const osIcon = os === "Windows" ? I.windows : os === "Android" ? I.android : I.apple;
+  const req = os === "Windows" ? "Windows 10 or 11 · x64 and ARM" : os === "Android" ? "Android 8 or newer · phones and tablets" : "macOS 13 Ventura or newer · Apple silicon and Intel";
   const btn = file
     ? `<a class="btn ${recommended ? "btn-primary" : "btn-tonal"}" href="${file.href}" download>${I.download}Download ${role === "Admin" ? "admin app" : "employee app"} for ${os}</a>
-        <span class="meta">Version ${VERSION} · ZIP · ${file.size} · ${req}</span>`
+        <span class="meta">Version ${VERSION} · ${os === "Android" ? "APK" : "ZIP"} · ${file.size} · ${req}</span>`
     : `<span class="btn btn-tonal" aria-disabled="true">${I.download}Being prepared</span>
         <span class="meta">The ${os} ${role === "Admin" ? "admin" : "employee"} app for version ${VERSION} is on its way. ${req}.</span>`;
   return `
@@ -440,15 +445,15 @@ const pages = [];
 
 pages.push({
   path: "/", file: "index.html", priority: "1.0",
-  title: "OfficeSight – Monitor and Control Office Computers, Windows and Mac",
+  title: "OfficeSight – Monitor and Control Office Computers and Phones, Windows, Mac and Android",
   description: "Free employee computer monitoring for your office network. Live screens, remote control, file transfer, app and website rules, work reports and a map of every Windows PC and Mac.",
   schema: [appSchema, faqSchema(faqs.slice(0, 6))],
   body: `
 <section class="hero">
   <div class="wrap">
-    <a class="pill" href="/features#windows-and-mac"><b>Free</b> Windows and Mac, version ${VERSION} <span class="go">→</span></a>
+    <a class="pill" href="/features#windows-and-mac"><b>Free</b> Windows, Mac and Android, version ${VERSION} <span class="go">→</span></a>
     <h1>Every office computer. <span class="soft">In one view.</span></h1>
-    <p class="lead">See every screen live, take control to help, send files, and set rules that keep work on track. On Windows and Mac, over your own office network, for free.</p>
+    <p class="lead">See every screen live, take control to help, send files, and set rules that keep work on track. On Windows, Mac and Android phones, over your own office network, for free.</p>
     ${downloadButtons()}
     <p class="cta-note">No account. No cloud. Install in about two minutes per computer.</p>
     ${mockup}
@@ -559,7 +564,7 @@ pages.push({
 pages.push({
   path: "/features", file: "features/index.html", priority: "0.9",
   title: "Features: Live Screens, Remote Control, Rules and Reports | OfficeSight",
-  description: "Everything OfficeSight does on Windows and Mac: live screens, remote control, file transfer, network map, app, website and USB rules, work hours, reports, screenshot history, alerts and Wake-on-LAN.",
+  description: "Everything OfficeSight does on Windows, Mac and Android: live screens, remote control, file transfer, network map, app, website and USB rules, work hours, reports, screenshot history, alerts and Wake-on-LAN.",
   schema: [appSchema],
   body: `
 <section class="page-hero hero">
@@ -608,6 +613,8 @@ pages.push({
       </tbody>
     </table>
     <p class="muted" style="margin-top:16px">On a Mac, the screen is shared only after the employee allows Screen Recording in System Settings, as macOS requires. The setup window walks them through it.</p>
+    <h3 id="android" style="margin-top:40px">Android phones</h3>
+    <p>Office phones you give employees appear in the same list, under Android phones. You get the live screen, touch control (tap, swipe, type, Back and Home), files, messages, lock screen, app and website rules, the work report and screenshot history. Android shows its own screen-sharing sign and asks the employee to allow viewing after every restart; restart, shut down and Wake-on-LAN are not available on phones. The admin app is also available for Android.</p>
   </div>
 </section>
 <section class="band" id="light">
@@ -628,15 +635,15 @@ pages.push({
 
 pages.push({
   path: "/download", file: "download/index.html", priority: "0.9",
-  title: "Download OfficeSight for Windows and Mac (Free)",
-  description: `Download OfficeSight ${VERSION}: the admin app and the employee app for Windows 10, Windows 11 and macOS 13 or newer. Free, no account needed.`,
+  title: "Download OfficeSight for Windows, Mac and Android (Free)",
+  description: `Download OfficeSight ${VERSION}: the admin app and the employee app for Windows 10, Windows 11, macOS 13 or newer and Android 8 or newer. Free, no account needed.`,
   schema: [appSchema],
   body: `
 <section class="page-hero hero">
   <div class="wrap">
     <span class="eyebrow">Download</span>
     <h1>Get OfficeSight. <span class="soft">Version ${VERSION}, free.</span></h1>
-    <p class="lead">Two apps: the <b>admin app</b> for you, and the <b>employee app</b> for every office computer. Use the same office password on all of them.</p>
+    <p class="lead">Two apps: the <b>admin app</b> for you, and the <b>employee app</b> for every office computer and phone. Use the same office password on all of them.</p>
   </div>
 </section>
 <section style="padding-top:24px" id="windows">
@@ -660,6 +667,17 @@ pages.push({
     <div class="notice warn" style="margin-top:24px">${I.info}<div><strong>First time opening on a Mac</strong><p style="margin:6px 0 0">The Mac apps are not signed by Apple yet, so macOS stops them once. Double-click the app and click <b>Done</b> (not Move to Bin). Then open System Settings → <b>Privacy &amp; Security</b>, scroll to Security, click <b>Open Anyway</b> and type your Mac password. Once per app, on each Mac. <a href="/setup#mac">Step by step</a></p></div></div>
   </div>
 </section>
+<section id="android">
+  <div class="wrap">
+    <h2>Android</h2>
+    <p class="plat-note">${I.android}For the office phones you give employees: Android 8 or newer, any brand. The admin app also runs on your own Android phone.</p>
+    <div class="grid grid-2">
+      ${dlCard("Android", "Employee", files.employeeAndroid, ["For each office phone", "Screen viewing, help by tapping and typing, files, messages, lock", "Always shows the “OfficeSight is on” notification"], true)}
+      ${dlCard("Android", "Admin", files.adminAndroid, ["For your own phone", "See and control computers and phones on the office Wi-Fi", "Help requests arrive as notifications"], false)}
+    </div>
+    <div class="notice warn" style="margin-top:24px">${I.info}<div><strong>Installing on a phone</strong><p style="margin:6px 0 0">The apps come from this site, not Google Play. Open the downloaded file and allow <b>Install unknown apps</b> for your browser when Android asks. If Play Protect warns, tap <b>More details → Install anyway</b>. On Android 13 or newer, turning on <b>Help and app rules</b> needs one extra tap: App info → ⋮ → <b>Allow restricted settings</b>. <a href="/setup#android">Step by step</a></p></div></div>
+  </div>
+</section>
 <section>
   <div class="wrap split">
     <div>
@@ -671,14 +689,14 @@ pages.push({
       </ul>
       <p style="margin-top:24px"><a class="btn btn-tonal" href="/setup">Open the setup guide</a></p>
     </div>
-    <div class="tile big"><h3>Checking your download</h3><p>Each ZIP contains the app and a “HOW TO SET UP” text file. Your browser or antivirus may ask before opening a new app; choose Keep or Run anyway only for files downloaded from this site.</p></div>
+    <div class="tile big"><h3>Checking your download</h3><p>Each ZIP contains the app and a “HOW TO SET UP” text file. The Android apps are single APK files. Your browser or antivirus may ask before opening a new app; choose Keep or Run anyway only for files downloaded from this site.</p></div>
   </div>
 </section>`,
 });
 
 pages.push({
   path: "/setup", file: "setup/index.html", priority: "0.8",
-  title: "Setup Guide: Install OfficeSight on Windows and Mac | OfficeSight",
+  title: "Setup Guide: Install OfficeSight on Windows, Mac and Android | OfficeSight",
   description: "Step-by-step guide to install the OfficeSight admin and employee apps on Windows and Mac, allow Mac permissions, tell employees, and fix common problems.",
   schema: [{
     "@context": "https://schema.org", "@type": "HowTo", name: "Set up OfficeSight in an office",
@@ -696,7 +714,7 @@ pages.push({
     <span class="eyebrow">Setup guide</span>
     <h1>Set up OfficeSight. <span class="soft">Step by step.</span></h1>
     <p class="lead">About two minutes per computer. You need an administrator account on each computer. Several Wi-Fi networks work too.</p>
-    <nav class="toc" aria-label="On this page"><a href="#admin">1. Admin app</a><a href="#employees">2. Tell employees</a><a href="#windows">3. Windows computers</a><a href="#mac">4. Macs</a><a href="#wifi">5. Several Wi-Fi networks</a><a href="#use">6. Daily use</a><a href="#troubleshooting">Troubleshooting</a><a href="#uninstall">Uninstall</a></nav>
+    <nav class="toc" aria-label="On this page"><a href="#admin">1. Admin app</a><a href="#employees">2. Tell employees</a><a href="#windows">3. Windows computers</a><a href="#mac">4. Macs</a><a href="#android">5. Android phones</a><a href="#wifi">6. Several Wi-Fi networks</a><a href="#use">7. Daily use</a><a href="#troubleshooting">Troubleshooting</a><a href="#uninstall">Uninstall</a></nav>
   </div>
 </section>
 <section style="padding-top:16px">
@@ -731,7 +749,23 @@ pages.push({
     </ol>
     <p class="muted">A Mac only shares its screen while someone is signed in. At the login window it shows as “At the Mac login window”.</p>
 
-    <h2 id="wifi">5. Several Wi-Fi networks (more than one router)</h2>
+    <h2 id="android">5. Install on each Android phone</h2>
+    <ol>
+      <li>On the phone, open this site and <a href="/download#android">download</a> the employee app for Android. Open the downloaded file. If Android asks, allow <b>Install unknown apps</b> for the browser, then tap <b>Install</b>. If Play Protect warns, tap <b>More details → Install anyway</b>.</li>
+      <li>Open <b>OfficeSight</b>. Read what the office can see, type the employee's name, a name for the phone and the office password, tick the box and tap <b>Start OfficeSight</b>.</li>
+      <li>Work through the <b>Setup</b> list in the app. Each <b>Turn on</b> button opens the right Android screen:
+        <ul>
+          <li><b>Notifications</b>: allow, so the “OfficeSight is on” notice and messages show.</li>
+          <li><b>Screen viewing</b>: tap <b>Allow</b>, then <b>Start now</b>. Android asks again after every restart: the phone shows a notification to tap.</li>
+          <li><b>Help and app rules</b>: in Accessibility, open Installed apps (or Downloaded apps) → OfficeSight → turn on. On Android 13 or newer, if it says the setting is restricted: App info → ⋮ (top right) → <b>Allow restricted settings</b>, then try again.</li>
+          <li><b>Files</b>, <b>Work report</b>, <b>Lock protection</b> and <b>Keep running</b>: turn each on.</li>
+        </ul>
+      </li>
+      <li>The phone appears in the admin app under <b>Android phones</b> within a few seconds, when it is on the office Wi-Fi.</li>
+    </ol>
+    <p class="muted">Android allows less than a computer: phones can't be restarted or shut down from the admin app, and screen viewing needs the employee's tap after each restart. The employee can uninstall the app; Lock protection makes Android ask first and the admin app gets an alert when it is turned off. Files the office sends are in Download → OfficeSight → From Admin; to send a file to the office, use <b>Share → Send to my office</b>.</p>
+
+    <h2 id="wifi">6. Several Wi-Fi networks (more than one router)</h2>
     <p>Computers on the same Wi-Fi as the admin app appear by themselves. A computer on a different Wi-Fi can't be reached from the admin computer, so it connects to the admin computer instead. Set it up once:</p>
     <ol>
       <li>Put the admin computer on the <b>main Wi-Fi</b>: the one from the router the internet comes into. Computers on the other routers can reach that one.</li>
@@ -741,7 +775,7 @@ pages.push({
     </ol>
     <p class="muted">Tip: reserve the admin computer's address in the main router so it never changes. Easiest of all: set the extra routers to Access point mode. Then every Wi-Fi is one network and nothing needs typing.</p>
 
-    <h2 id="use">6. Daily use</h2>
+    <h2 id="use">7. Daily use</h2>
     <ul>
       <li><b>View screen</b> opens a large live view; <b>Control</b> lets you use the mouse and keyboard.</li>
       <li>Right-click a computer (or use its <b>…</b> button) for files, messages, details, websites, lock, restart, wake-up and groups.</li>
@@ -765,11 +799,15 @@ pages.push({
     <p>Screen Recording isn't allowed yet. On the Mac open System Settings → Privacy &amp; Security → Screen Recording and turn on OfficeSight Agent. After an update you may need to turn it off and on again.</p>
     <h3>Remote control doesn't move the mouse on a Mac</h3>
     <p>Allow OfficeSight Agent in System Settings → Privacy &amp; Security → Accessibility.</p>
+    <h3>A phone shows “Screen viewing is off”</h3>
+    <p>Android asks the employee again after every restart. They have a notification on the phone: ask them to tap it, then <b>Start now</b>. They can also open OfficeSight and tap <b>Allow</b> next to Screen viewing.</p>
+    <h3>A phone goes offline when the screen is off</h3>
+    <p>Turn on <b>Keep running</b> in OfficeSight on the phone. Some brands (Xiaomi, Oppo, Vivo, Samsung) also need OfficeSight set to <b>No restrictions</b> or <b>Unrestricted</b> under Settings → Apps → OfficeSight → Battery.</p>
     <h3>Wake up doesn't work</h3>
     <p>Wake-on-LAN must be on in the computer (BIOS or Energy settings on Windows, “Wake for network access” on a Mac) and the computer must have been online once since installing version 1.3, so OfficeSight knows its network address.</p>
 
     <h2 id="uninstall">Uninstall</h2>
-    <p>Open the employee app on the computer, choose <b>Uninstall</b> and type the office password. On Windows you can also use Settings → Apps. The admin app can simply be deleted.</p>
+    <p>Open the employee app on the computer, choose <b>Uninstall</b> and type the office password. On Windows you can also use Settings → Apps. On a phone, open OfficeSight → Settings → <b>Turn off OfficeSight on this phone</b> and type the office password, then uninstall it like any app (turn off Lock protection first). The admin app can simply be deleted.</p>
   </div>
 </section>`,
 });
@@ -832,7 +870,7 @@ pages.push({
 pages.push({
   path: "/changelog", file: "changelog/index.html", priority: "0.5",
   title: "What's New in OfficeSight | Release Notes",
-  description: `Release notes for OfficeSight. Version ${VERSION} adds the Mac apps, a network map, PC details, alerts, work hours and Wake-on-LAN.`,
+  description: `Release notes for OfficeSight. Version ${VERSION} adds the Android and Mac apps, a network map, PC details, alerts, work hours and Wake-on-LAN.`,
   body: `
 <section class="page-hero">
   <div class="wrap doc">
@@ -840,6 +878,7 @@ pages.push({
     <h1>What's new. <span class="soft">Every release.</span></h1>
     <h2>Version ${VERSION} <span class="muted" style="font-size:18px;font-weight:400">· ${RELEASED}</span></h2>
     <ul>
+      <li>Android apps: the employee app for office phones and the admin app for your own phone (Android 8 or newer). Windows and Mac admin apps show phones under Android phones.</li>
       <li>Mac apps: the employee app and the admin app for macOS 13 or newer, with the same features as Windows.</li>
       <li>Network map: a tree of Windows PCs, Macs, your groups and every other device on the network.</li>
       <li>Groups for computers, like Reception or Lab.</li>

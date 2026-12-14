@@ -45,7 +45,14 @@ namespace OfficeConnect.Admin
             controlBtn = gControl.AddButton("Take control", Ico.Control, delegate { SetControl(!controlOn); },
                 "Use your mouse and keyboard on this PC. The employee sees a red notice while you do.");
             var keys = GlassMenuRenderer.Menu();
-            if (tile.IsMacPc)
+            if (tile.IsAndroidPc)
+            {
+                // The phone turns these into its own buttons.
+                keys.Items.Add("Back", null, delegate { SendCombo(true, 0x1B); });
+                keys.Items.Add("Home", null, delegate { SendCombo(true, 0x24); });
+                keys.Items.Add("Recent apps", null, delegate { SendCombo(true, 0x5D); });
+            }
+            else if (tile.IsMacPc)
             {
                 // Codes as the Mac receives them: 0x5B is Command, 0x12 is Option.
                 keys.Items.Add("Command+Tab (switch app)", null, delegate { SendCombo(true, 0x5B, 0x09); });
@@ -204,6 +211,7 @@ namespace OfficeConnect.Admin
                         // Nobody signed in (a Mac at its login window has no screen to share).
                         string why;
                         if (!f.GetBool("signedIn")) why = (tile.IsMacPc ? "Nobody is signed in on " + tile.DisplayName + " (it is at the login window)." : "Nobody is signed in on " + tile.DisplayName + ".");
+                        else if (f.Get("note") == "screen-sharing-off") why = "Screen viewing isn't allowed on " + tile.DisplayName + " yet.\nAndroid asks the employee after every restart: they got a notification on the phone. Ask them to tap it, then Start now.";
                         else if (f.Get("note") == "screen-recording-off") why = tile.DisplayName + " hasn't allowed Screen Recording yet.\nOn that Mac: System Settings › Privacy & Security › Screen Recording › turn on OfficeSight Agent.";
                         else why = "Waiting for the screen…";
                         screen.SetOverlay(why);

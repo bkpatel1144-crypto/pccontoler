@@ -61,12 +61,12 @@ ciphertext = AES-256-CBC-PKCS7(sendEnc, IV, Msg bytes)
 |---|---|
 | machine, user | Computer name, signed-in person ("" or "Nobody signed in") |
 | os | Human OS text |
-| platform | `windows` or `macos` (new in 1.3; missing = windows) |
+| platform | `windows`, `macos` or `android` (new in 1.3; missing or unknown = windows) |
 | mac | Primary MAC address `aa:bb:cc:dd:ee:ff` for Wake-on-LAN (1.3) |
 | v | App version |
 | sw, sh | Screen size in pixels (all monitors) |
 | pv | Rules version the agent has |
-| aid | The computer's own id, stays the same on every network: `w-<MachineGuid>-<8 hex>` (Windows), `m-<IOPlatformUUID>-<8 hex>` (Mac). Letters, digits, `_ . : -`, at most 64 |
+| aid | The computer's own id, stays the same on every network: `w-<MachineGuid>-<8 hex>` (Windows), `m-<IOPlatformUUID>-<8 hex>` (Mac), `a-<ANDROID_ID>-<8 hex>` (Android). Letters, digits, `_ . : -`, at most 64 |
 | ip, net, wifi | Its address, its network key and Wi-Fi name (see Networks below). `frame` and `status` replies carry them too |
 | via | `direct` (admin connected) or `callback` (the agent connected to the admin) |
 
@@ -159,3 +159,14 @@ For each local IPv4 subnet (up to /22): TCP connect to ports 445, 3389, 22, 548,
 with a 400 ms timeout, at most 64 at a time. Then read the ARP table. Guess: 445/3389 → Windows; 548/5900/22 →
 Mac or Linux; 62078 → iPhone/iPad; only 80/443 → printer, camera or router; 47810 open → OfficeSight agent.
 Name from reverse DNS.
+
+## Android phones (1.3)
+
+The Android employee app speaks this protocol unchanged (shared Kotlin core in `android/core`, tested against the same vectors). What differs:
+
+- `frame` with no picture and `note=screen-sharing-off`: Android asks the employee to allow screen viewing after every restart. The phone shows a notification; the admin shows the reason.
+- `mouse`: a left press, moves and release become one tap, long press or swipe. Right button = Back, middle = Home. `wheel` scrolls. Only in control mode, as everywhere.
+- `key`: letters, digits and symbols are typed into the focused field; Esc = Back, Home = Home, Menu (0x5D) = Recent apps, Enter, Backspace, Delete, arrows; Ctrl+A/C/V/X.
+- `power`: `restart` and `shutdown` are refused with a clear error (not possible without a factory-reset device-owner setup). `logoff` locks the screen. `wol` is not offered.
+- Files: the employee folders are `Download/OfficeSight/From Admin` and `Download/OfficeSight/Send to Admin`; paths use `/`.
+- `alerts` kind `tamper` is also sent when control, lock protection or the app is turned off on the phone.

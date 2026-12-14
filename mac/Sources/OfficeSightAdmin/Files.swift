@@ -32,7 +32,7 @@ final class FilesSession: ObservableObject {
 
     init(computer: Computer) { self.computer = computer }
 
-    var title: String { path.isEmpty ? (computer.isMac ? "This Mac" : "This PC") : path }
+    var title: String { path.isEmpty ? (computer.isMac ? "This Mac" : computer.isAndroid ? "This phone" : "This PC") : path }
 
     func start() {
         computer.send(Msg("paths")) { r in

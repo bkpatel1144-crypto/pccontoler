@@ -46,7 +46,7 @@ namespace OfficeConnect.Admin
                 var rows = new List<KeyValuePair<string, string>>
                 {
                     Row("Computer", tile.DisplayName),
-                    Row("System", k != null && k.IsMac ? "macOS" : "Windows"),
+                    Row("System", k != null && k.IsMac ? "macOS" : k != null && k.IsAndroid ? "Android" : "Windows"),
                     Row("Last address", tile.Address),
                     Row("Network", k != null && k.Net.Length > 0 ? main.NetworkName(k.Net) + "  ·  " + NetInfo.Range(k.Net) : ""),
                     Row("Network address", k != null ? k.Mac.ToUpperInvariant() : ""),
@@ -90,7 +90,7 @@ namespace OfficeConnect.Admin
 
         DetailsForm(MainForm main, PcTile tile, List<KeyValuePair<string, string>> rows, bool offline) : base("Details – " + tile.DisplayName, 520)
         {
-            AddHeading(tile.DisplayName, tile.Known != null && tile.Known.IsMac ? Ico.Laptop : Ico.Pc, offline ? Status.Neutral : Status.Info);
+            AddHeading(tile.DisplayName, tile.Known != null && tile.Known.IsMac ? Ico.Laptop : tile.Known != null && tile.Known.IsAndroid ? Ico.Phone : Ico.Pc, offline ? Status.Neutral : Status.Info);
             if (offline) AddText("Offline right now. These are the details from the last time it was connected.", true, Theme.Label);
             AddControl(Facts.Build(ContentWidth, rows), Sp.X16);
             AddAction("Copy", ButtonKind.Tonal, DialogResult.None, delegate

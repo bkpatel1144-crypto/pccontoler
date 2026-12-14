@@ -48,13 +48,14 @@ struct SidebarView: View {
     @EnvironmentObject var model: AppModel
     @State private var windowsOpen = true
     @State private var macsOpen = true
+    @State private var phonesOpen = true
     @State private var otherOpen = false
 
     var body: some View {
         List(selection: $model.selection) {
             Section {
                 row("All computers", "desktopcomputer", count: "\(model.onlineCount)/\(model.computers.count)").tag(SidebarItem.all)
-                let windows = model.computers.filter { !$0.isMac }
+                let windows = model.computers.filter { !$0.isMac && !$0.isAndroid }
                 if !windows.isEmpty {
                     DisclosureGroup(isExpanded: $windowsOpen) {
                         ForEach(windows) { c in ComputerRow(computer: c).tag(SidebarItem.computer(c.id)) }
@@ -68,6 +69,14 @@ struct SidebarView: View {
                         ForEach(macs) { c in ComputerRow(computer: c).tag(SidebarItem.computer(c.id)) }
                     } label: {
                         row("Macs", "laptopcomputer", count: "\(macs.filter { $0.state == .online }.count)/\(macs.count)").tag(SidebarItem.macs)
+                    }
+                }
+                let phones = model.computers.filter { $0.isAndroid }
+                if !phones.isEmpty {
+                    DisclosureGroup(isExpanded: $phonesOpen) {
+                        ForEach(phones) { c in ComputerRow(computer: c).tag(SidebarItem.computer(c.id)) }
+                    } label: {
+                        row("Android phones", "iphone", count: "\(phones.filter { $0.state == .online }.count)/\(phones.count)").tag(SidebarItem.phones)
                     }
                 }
             }
@@ -272,7 +281,7 @@ struct ComputerCard: View {
             screen
                 .onTapGesture(count: 2) { if online { openWindow(value: ViewerRef(id: computer.id, control: false)) } }
             HStack(spacing: 8) {
-                Image(systemName: computer.isMac ? "laptopcomputer" : "pc").foregroundStyle(.secondary)
+                Image(systemName: computer.isMac ? "laptopcomputer" : computer.isAndroid ? "iphone" : "pc").foregroundStyle(.secondary)
                 Text(computer.displayName).font(.headline).lineLimit(1)
                 Spacer()
                 StatusChip(computer: computer)
@@ -376,6 +385,8 @@ struct ComputerMenu: View {
         Divider()
         Button("Lock Screen") { simple(Msg("lock").set("on", true), "Screen locked") }.disabled(!on)
         Button("Unlock Screen") { simple(Msg("lock").set("on", false), "Screen unlocked") }.disabled(!on)
+        // Phones can't be restarted, shut down or woken from here (Android doesn't allow it without a factory-reset setup).
+        if !computer.isAndroid {
         Menu("Power") {
             Button("Restart in 1 Minute…") { power("restart", "Restart \(computer.displayName)?", "The person using it gets a 1-minute warning to save their work.") }
             Button("Shut Down in 1 Minute…") { power("shutdown", "Shut down \(computer.displayName)?", "The person using it gets a 1-minute warning to save their work.") }
@@ -390,6 +401,7 @@ struct ComputerMenu: View {
                               computerId: nil, urgent: false))
         }
         .disabled(on)
+        }
         Divider()
         Button("Put in a Group…") { ui.sheet = .group(id) }
         Button("Remove from List…") {

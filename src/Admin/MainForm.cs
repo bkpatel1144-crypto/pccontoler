@@ -411,10 +411,10 @@ namespace OfficeConnect.Admin
                 Key = "pc:" + t.Host, Level = 2, Text = t.DisplayName, Dot = t.TreeStatus, Tag = t
             };
             rows.Add(new TreeRow { Key = "all", Level = 0, Text = "All computers", Count = list.Count(t => t.IsOnline) + "/" + list.Count, Expandable = true });
-            foreach (var type in new[] { new[] { "windows", "Windows PCs", Ico.Pc }, new[] { "macos", "Macs", Ico.Laptop } })
+            foreach (var type in new[] { new[] { "windows", "Windows PCs", Ico.Pc }, new[] { "macos", "Macs", Ico.Laptop }, new[] { "android", "Android phones", Ico.Phone } })
             {
                 var of = list.Where(t => t.Platform == type[0]).ToList();
-                if (of.Count == 0 && type[0] == "macos" && list.Count > 0) continue;
+                if (of.Count == 0 && type[0] != "windows" && list.Count > 0) continue;
                 rows.Add(new TreeRow { Key = "type:" + type[0], Level = 1, Text = type[1], Glyph = type[2], Count = of.Count(t => t.IsOnline) + "/" + of.Count, Expandable = of.Count > 0 });
                 foreach (var t in of) rows.Add(pcRow(t));
             }
@@ -628,7 +628,7 @@ namespace OfficeConnect.Admin
         void AcceptCallback(AgentClient c)
         {
             string aid = c.AgentId;
-            string plat = c.Hello.Get("platform") == "macos" ? "macos" : "windows";
+            string plat = KnownPc.NormPlatform(c.Hello.Get("platform"));
             // Already connected the usual way (same Wi-Fi): ask it to check back later instead.
             if (tiles.Values.Any(t => !t.IsCallback && t.IsOnline && t.IsAgent(aid, c.Machine, plat)))
             {
@@ -1227,7 +1227,8 @@ namespace OfficeConnect.Admin
             wakeItem = new ToolStripMenuItem("Wake up (Wake-on-LAN)", null, delegate { WakeUp(); });
             menu.Items.Add(wakeItem);
             menu.Items.Add("Put in a group…", null, delegate { ChooseGroup(); });
-            menu.Opening += delegate { wakeItem.Enabled = !IsOnline; };
+            // Phones can't be restarted, shut down or woken from here (Android doesn't allow it without a factory-reset setup).
+            menu.Opening += delegate { wakeItem.Enabled = !IsOnline; wakeItem.Visible = !IsAndroidPc; power.Visible = !IsAndroidPc; };
             menu.Items.Add("Remove from list…", null, delegate { main.RemoveTile(this); });
 
             view.Click += delegate { OpenViewer(false); };
@@ -1308,6 +1309,7 @@ namespace OfficeConnect.Admin
         }
         public string Platform { get { var k = Known; return k != null ? k.Platform : "windows"; } }
         public bool IsMacPc { get { return Platform == "macos"; } }
+        public bool IsAndroidPc { get { return Platform == "android"; } }
         public string Group { get { var k = Known; return k != null ? k.Group ?? "" : ""; } }
         Status treeStatus = Status.Neutral;
         public Status TreeStatus { get { return treeStatus; } }
@@ -1466,7 +1468,7 @@ namespace OfficeConnect.Admin
             main.TileStateChanged();
         }
 
-        string Who { get { return (string.IsNullOrEmpty(User) ? "" : User + "  ·  ") + Address + (IsMacPc ? "  ·  Mac" : ""); } }
+        string Who { get { return (string.IsNullOrEmpty(User) ? "" : User + "  ·  ") + Address + (IsMacPc ? "  ·  Mac" : IsAndroidPc ? "  ·  Android phone" : ""); } }
 
         /// <summary>Keeps its network up to date (laptops move between Wi-Fi networks).</summary>
         void NoteNetwork(Msg f)
@@ -1503,7 +1505,7 @@ namespace OfficeConnect.Admin
                         else client = AgentClient.Connect(Host, Port, main.Settings.Key);
                         Machine = client.Machine;
                         User = client.User;
-                        string plat = client.Hello.Get("platform") == "macos" ? "macos" : "windows";
+                        string plat = KnownPc.NormPlatform(client.Hello.Get("platform"));
                         string mac = client.Hello.Get("mac") ?? "";
                         string machineName = Machine;
                         var hello = client.Hello;

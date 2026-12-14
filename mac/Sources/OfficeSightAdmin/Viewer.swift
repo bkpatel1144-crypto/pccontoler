@@ -79,6 +79,8 @@ final class ViewerSession: ObservableObject {
                     if !r.bool("signedIn") {
                         text = computer.isMac ? "\(computer.displayName) is at the login window. The screen shows again when someone signs in."
                                               : "Nobody is signed in on \(computer.displayName)."
+                    } else if r.get("note") == "screen-sharing-off" {
+                        text = "Screen viewing isn't allowed on \(computer.displayName) yet. Android asks the employee after every restart: they got a notification on the phone. Ask them to tap it, then Start now."
                     } else if r.get("note") == "screen-recording-off" {
                         text = "\(computer.displayName) hasn't allowed Screen Recording yet. On that Mac: System Settings › Privacy & Security › Screen Recording › turn on OfficeSight Agent."
                     } else {
@@ -197,7 +199,11 @@ struct SpecialKeys: View {
     let session: ViewerSession
 
     var body: some View {
-        if session.computer.isMac {
+        if session.computer.isAndroid {
+            Button("Back") { combo(0x1B) }
+            Button("Home") { combo(0x24) }
+            Button("Recent Apps") { combo(0x5D) }
+        } else if session.computer.isMac {
             Button("Command-Tab (switch apps)") { combo(0x5B, 0x09) }
             Button("Command-Space (Spotlight)") { combo(0x5B, 0x20) }
             Button("Command-Option-Esc (Force Quit)") { combo(0x5B, 0x12, 0x1B) }

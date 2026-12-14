@@ -219,7 +219,7 @@ struct DetailsSheet: View {
     }
 
     private func basic() -> [(String, String)] {
-        [("Computer", computer.displayName), ("System", computer.isMac ? "Mac" : "Windows"), ("Address", computer.address),
+        [("Computer", computer.displayName), ("System", computer.isMac ? "Mac" : computer.isAndroid ? "Android" : "Windows"), ("Address", computer.address),
          ("Network", computer.known.net.isEmpty ? "" : model.networkName(computer.known.net) + " · " + NetInfo.range(computer.known.net) + (computer.isCallback ? " (connects to this Mac)" : "")),
          ("Network address", computer.known.mac), ("Group", computer.known.group),
          ("Last seen", computer.known.lastSeen.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "")]

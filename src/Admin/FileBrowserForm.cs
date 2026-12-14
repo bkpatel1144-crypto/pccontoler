@@ -151,7 +151,7 @@ namespace OfficeConnect.Admin
             {
                 var entries = await Task.Run(() => client.List(path, false));
                 current = path;
-                pathBox.Text = path == "" ? (tile.IsMacPc ? "This Mac" : "This PC") : path;
+                pathBox.Text = path == "" ? (tile.IsMacPc ? "This Mac" : tile.IsAndroidPc ? "This phone" : "This PC") : path;
                 list.BeginUpdate();
                 list.Items.Clear();
                 foreach (var en in entries.OrderByDescending(x => x.IsDir).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase))

@@ -18,7 +18,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "officesight-android"
 
-include(":core", ":selftest")
+include(":core", ":selftest", ":signer")
 
 // The two apps need the Android SDK (ANDROID_HOME, or sdk.dir in local.properties).
 val sdk = System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")

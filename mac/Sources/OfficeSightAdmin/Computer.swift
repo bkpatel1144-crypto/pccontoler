@@ -39,6 +39,7 @@ final class Computer: ObservableObject, Identifiable {
     }
 
     var isMac: Bool { known.isMac }
+    var isAndroid: Bool { known.isAndroid }
     var displayName: String { known.machine.isEmpty ? known.host : known.machine }
     /// Its own address. A computer on another network shows its address there, or "another network".
     var address: String {
@@ -238,7 +239,7 @@ final class Computer: ObservableObject, Identifiable {
         user = hello.get("user") ?? ""
         os = hello.get("os") ?? ""
         known.machine = hello.get("machine") ?? known.machine
-        known.platform = hello.get("platform") ?? "windows"
+        known.platform = KnownPc.normPlatform(hello.get("platform"))
         if let mac = hello.get("mac"), WakeOnLan.isValid(mac) { known.mac = mac }
         if let aid = hello.get("aid"), Callback.isValidId(aid) { known.aid = aid }
         noteNetwork(hello)

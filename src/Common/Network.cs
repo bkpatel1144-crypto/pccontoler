@@ -76,6 +76,9 @@ namespace OfficeConnect
         public string Ip = "";      // its own address on that network
 
         public bool IsMac { get { return Platform == "macos"; } }
+        public bool IsAndroid { get { return Platform == "android"; } }
+        /// <summary>"windows", "macos" or "android" (anything else is treated as Windows, like older admin apps did).</summary>
+        public static string NormPlatform(string p) { return p == "macos" || p == "android" ? p : "windows"; }
         /// <summary>On another network: it connects to the admin app, never the other way round.</summary>
         public bool IsCallback { get { return Host != null && Host.StartsWith(CallbackPrefix, StringComparison.Ordinal); } }
         public const string CallbackPrefix = "id:";
@@ -92,7 +95,7 @@ namespace OfficeConnect
             if (p.Length < 6) return null;
             int port;
             if (!int.TryParse(p[1], out port)) port = Const.TcpPort;
-            var k = new KnownPc { Host = p[0], Port = port, Machine = p[2], Platform = p[3] == "macos" ? "macos" : "windows", Mac = p[4], Group = p[5] };
+            var k = new KnownPc { Host = p[0], Port = port, Machine = p[2], Platform = NormPlatform(p[3]), Mac = p[4], Group = p[5] };
             DateTime seen;
             if (p.Length > 6 && DateTime.TryParseExact(p[6], "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out seen)) k.LastSeen = seen;
             if (p.Length > 7) k.Aid = p[7];

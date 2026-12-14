@@ -25,7 +25,7 @@ enum AdminFiles {
 }
 
 enum SidebarItem: Hashable {
-    case all, windows, macs, ungrouped, other
+    case all, windows, macs, phones, ungrouped, other
     case group(String)
     case network(String)
     case computer(UUID)
@@ -167,7 +167,7 @@ final class AppModel: ObservableObject {
         }
         var pc = KnownPc(host: r.ip, port: r.port)
         pc.machine = r.machine
-        pc.platform = r.platform
+        pc.platform = KnownPc.normPlatform(r.platform)
         addComputer(pc, connect: true)
         saveComputers()
     }
@@ -227,8 +227,9 @@ final class AppModel: ObservableObject {
     var shown: [Computer] {
         switch selection ?? .all {
         case .all, .other, .device: return computers
-        case .windows: return computers.filter { !$0.isMac }
+        case .windows: return computers.filter { !$0.isMac && !$0.isAndroid }
         case .macs: return computers.filter { $0.isMac }
+        case .phones: return computers.filter { $0.isAndroid }
         case .ungrouped: return computers.filter { $0.known.group.isEmpty }
         case .group(let g): return computers.filter { $0.known.group == g }
         case .network(let n): return computers.filter { $0.known.net == n }

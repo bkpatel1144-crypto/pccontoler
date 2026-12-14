@@ -60,6 +60,9 @@ public struct KnownPc: Equatable {
     public init(host: String, port: UInt16 = Const.tcpPort) { self.host = host; self.port = port }
 
     public var isMac: Bool { platform == "macos" }
+    public var isAndroid: Bool { platform == "android" }
+    /// "windows", "macos" or "android" (anything else is treated as Windows, like older admin apps did).
+    public static func normPlatform(_ p: String?) -> String { p == "macos" || p == "android" ? p! : "windows" }
     /// On another network: it connects to the admin app, never the other way round.
     public var isCallback: Bool { host.hasPrefix(KnownPc.callbackPrefix) }
     public static let callbackPrefix = "id:"
@@ -83,7 +86,7 @@ public struct KnownPc: Equatable {
         guard p.count >= 2, !p[0].isEmpty, let port = UInt16(p[1]), port > 0 else { return nil }
         var k = KnownPc(host: p[0], port: port)
         if p.count > 2 { k.machine = p[2] }
-        if p.count > 3 { k.platform = p[3] == "macos" ? "macos" : "windows" }
+        if p.count > 3 { k.platform = KnownPc.normPlatform(p[3]) }
         if p.count > 4 { k.mac = p[4] }
         if p.count > 5 { k.group = p[5] }
         if p.count > 6, let d = dateFormat.date(from: p[6]), d.timeIntervalSince1970 > 0 { k.lastSeen = d }
