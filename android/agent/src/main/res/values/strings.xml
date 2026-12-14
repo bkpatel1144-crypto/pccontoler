@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OfficeSight</string>
+    <string name="share_label">Send to my office</string>
+    <string name="control_label">OfficeSight help and app rules</string>
+    <string name="control_description">Lets your office help you by tapping and typing on this phone when you ask, and applies your office\'s app and website rules. A red notice is always on screen while your office controls the phone. OfficeSight never reads passwords or what you type.</string>
+    <string name="device_admin_description">Lets your office lock this screen, and stops OfficeSight from being removed without your office knowing.</string>
+</resources>

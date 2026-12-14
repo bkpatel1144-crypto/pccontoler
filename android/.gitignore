@@ -5,3 +5,8 @@ local.properties
 .idea/
 /captures
 .kotlin/
+
+# The office signing key for the Android apps: never in git (back it up somewhere safe instead).
+/keys/
+*.jks
+*.keystore

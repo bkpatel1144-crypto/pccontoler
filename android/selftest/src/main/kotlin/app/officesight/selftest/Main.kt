@@ -34,7 +34,7 @@ import kotlin.system.exitProcess
 /**
  * Two tools for testing OfficeSight from any computer with Java:
  *
- *   selftest HOST PORT UDPPORT PASSWORD [--platform P] [--files] [--hub-port N] [--outbox-file NAME]
+ *   selftest HOST PORT UDPPORT PASSWORD [--platform P] [--files] [--hub-port N] [--hub-host H] [--outbox-file NAME] [--no-discovery] [--need-picture]
  *       The admin side: checks every request against an employee app (Windows, Mac or Android) in test mode.
  *   agent --password P [--port N] [--udp N] [--data DIR] [--hub HOST:PORT]
  *       A pretend phone that runs the real Android agent code (without screen and touch), for testing admin apps.
@@ -75,13 +75,15 @@ object SelfTest {
     }
 
     fun run(args: List<String>) {
-        if (args.size < 4) { println("usage: selftest HOST PORT UDPPORT PASSWORD [--platform P] [--files] [--hub-port N] [--outbox-file NAME]"); exitProcess(2) }
+        if (args.size < 4) { println("usage: selftest HOST PORT UDPPORT PASSWORD [--platform P] [--files] [--hub-port N] [--hub-host H] [--outbox-file NAME] [--no-discovery] [--need-picture]"); exitProcess(2) }
         val host = args[0]
         val port = args[1].toInt()
         val udp = args[2].toInt()
         val password = args[3]
         val platform = value(args, "--platform") ?: "android"
         val withFiles = "--files" in args
+        // The address the device uses to reach this test's admin side (10.0.2.2 from an Android emulator).
+        val hubHost = value(args, "--hub-host") ?: "127.0.0.1"
         val key = Crypto.deriveKey(password)
         var client: AgentClient? = null
 
@@ -120,7 +122,7 @@ object SelfTest {
                         expect(rc.request(Msg("ping")).op == "pong") { "no pong" }
                         val status = rc.request(Msg("status"), 15_000)
                         expect(status["net"] == c.hello["net"]) { "status has no network" }
-                        val h = rc.request(Msg("hubs").set("list", "127.0.0.1:$hubPort"))
+                        val h = rc.request(Msg("hubs").set("list", "$hubHost:$hubPort"))
                         expect(h.int("n") == 1) { "hubs not taken" }
                         rc.post(Msg("bye").set("retry", 10))
                     } finally { rc.close() }
@@ -166,7 +168,7 @@ object SelfTest {
             val a = c.request(Msg("alerts"))
             "inbox ${i.body.size} bytes, alerts ${a.body.size} bytes"
         }
-        check("Discovery answers with the platform") {
+        if ("--no-discovery" !in args) check("Discovery answers with the platform") {
             val got = CountDownLatch(1)
             var reply: DiscoveryReply? = null
             val d = DiscoveryClient(udp) { r -> if (reply == null && r.port == port) { reply = r; got.countDown() } }
@@ -185,6 +187,7 @@ object SelfTest {
         }
         check("Screen frame") {
             val m = c.request(Msg("frame").set("w", 640).set("q", 50), 20_000)
+            if (m.body.isEmpty() && "--need-picture" in args) throw Fail("no picture: ${m["note"]}")
             if (m.body.isEmpty()) return@check "no picture (${m["note"] ?: "not allowed on this device"}), answered correctly"
             expect(m.body.size > 2 && m.body[0] == 0xFF.toByte() && m.body[1] == 0xD8.toByte()) { "not a JPEG" }
             "${m.int("w")}x${m.int("h")}, ${m.body.size / 1024} KB"

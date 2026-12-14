@@ -1,0 +1,118 @@
+name: Android apps
+
+# Builds and tests the Android apps (employee phone app and admin app).
+# - The shared core is unit-tested against the same vectors as the Windows and Mac apps.
+# - The employee app runs on an Android emulator and the admin-side self-test checks it end to end.
+# - Errors are posted as annotations (readable without signing in), like the Mac build.
+# - A good build on main is published as the "android-latest" pre-release. The release APKs there are
+#   unsigned: they are signed on the office computer with the office's own key before they go on the website.
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to publish the android-latest pre-release
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test the shared core against the Windows test vectors
+        id: test
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :core:test :selftest:installDist > "$RUNNER_TEMP/test.log" 2>&1
+          rc=$?; tail -25 "$RUNNER_TEMP/test.log"; exit $rc
+
+      - name: Build the apps
+        id: build
+        # Runs even when the tests failed, so one run shows every compile error.
+        if: success() || failure()
+        run: |
+          ./gradlew --no-daemon :agent:assembleDebug :admin:assembleDebug :agent:assembleRelease :admin:assembleRelease > "$RUNNER_TEMP/build.log" 2>&1
+          rc=$?; tail -25 "$RUNNER_TEMP/build.log"; exit $rc
+
+      - name: Start the self-test (pretend phone) against the core
+        if: steps.test.outcome == 'success'
+        run: |
+          d="$RUNNER_TEMP/fake"; mkdir -p "$d"
+          java -cp "selftest/build/install/officesight-selftest/lib/*" app.officesight.selftest.MainKt agent --password fake-pass \
+            --port 47950 --udp 47951 --data "$d/data" --storage "$d/storage" --hub 127.0.0.1:47952 > "$RUNNER_TEMP/fake-agent.out" 2>&1 &
+          agent=$!
+          sleep 4
+          java -cp "selftest/build/install/officesight-selftest/lib/*" app.officesight.selftest.MainKt selftest 127.0.0.1 47950 47951 fake-pass \
+            --platform android --files --hub-port 47952 2>&1 | tee "$RUNNER_TEMP/fake.log"
+          rc=${PIPESTATUS[0]}; kill $agent || true; exit $rc
+
+      - name: Let the emulator use hardware acceleration
+        if: steps.build.outcome == 'success'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Test the phone app on an Android emulator
+        id: e2e
+        if: steps.build.outcome == 'success'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          working-directory: android
+          script: bash ci/e2e.sh
+
+      - name: Collect the APKs
+        if: steps.build.outcome == 'success'
+        run: |
+          mkdir -p ../dist-android
+          v=$(grep -oE 'versionName = "[^"]+"' agent/build.gradle.kts | cut -d'"' -f2)
+          cp agent/build/outputs/apk/release/agent-release-unsigned.apk "../dist-android/OfficeSight-Employee-$v-Android-unsigned.apk"
+          cp admin/build/outputs/apk/release/admin-release-unsigned.apk "../dist-android/OfficeSight-Admin-$v-Android-unsigned.apk"
+          cp agent/build/outputs/apk/debug/agent-debug.apk "../dist-android/OfficeSight-Employee-$v-Android-test.apk"
+          cp admin/build/outputs/apk/debug/admin-debug.apk "../dist-android/OfficeSight-Admin-$v-Android-test.apk"
+          [ -f "$RUNNER_TEMP/e2e-screen.png" ] && cp "$RUNNER_TEMP/e2e-screen.png" ../dist-android/emulator-test-screen.png
+          ls -l ../dist-android
+
+      - name: Publish the APKs as the android-latest pre-release
+        if: steps.build.outcome == 'success' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-latest --yes --cleanup-tag || true
+          gh release create android-latest ../dist-android/* --prerelease --target "$GITHUB_SHA" \
+            --title "Android apps (latest build)" \
+            --notes "Built from $GITHUB_SHA. Emulator test: ${{ steps.e2e.outcome }}. The -unsigned APKs are signed with the office key before they go on the website; the -test APKs are for testing only."
+
+      - name: Post the errors as annotations
+        if: failure()
+        run: |
+          for f in "$RUNNER_TEMP"/*.log; do
+            [ -f "$f" ] || continue
+            lines=$(grep -E "^e: |error:|FAILED|FAIL |What went wrong|Exception|FATAL" "$f" | awk '!seen[$0]++' | head -100)
+            lines=$(printf "%s\n--- end of %s ---\n%s" "$lines" "$(basename "$f")" "$(tail -45 "$f")")
+            msg=$(printf '%s\n' "$lines" | sed -e 's/%/%25/g' -e 's/\r//g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=$(basename "$f")::$msg"
+          done

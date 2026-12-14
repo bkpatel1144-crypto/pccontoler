@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ink">#FF09090B</color>
+    <color name="paper">#FFFAFAFA</color>
+    <color name="launcher_bg">#FF09090B</color>
+</resources>
