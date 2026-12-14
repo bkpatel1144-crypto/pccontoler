@@ -38,11 +38,14 @@ import kotlin.system.exitProcess
  *       The admin side: checks every request against an employee app (Windows, Mac or Android) in test mode.
  *   agent --password P [--port N] [--udp N] [--data DIR] [--hub HOST:PORT]
  *       A pretend phone that runs the real Android agent code (without screen and touch), for testing admin apps.
+ *   rule HOST PORT PASSWORD block-app APP | block-site SITE | expect-alert TEXT | clear
+ *       One step of a rules test, for scripts that open the blocked app or site on the device in between.
  */
 fun main(args: Array<String>) {
     when (args.firstOrNull()) {
         "selftest" -> SelfTest.run(args.drop(1))
         "agent" -> FakeAgent.run(args.drop(1))
+        "rule" -> RuleCheck.run(args.drop(1))
         else -> { println("usage: selftest HOST PORT UDPPORT PASSWORD [...] | agent --password P [...]"); exitProcess(2) }
     }
 }
@@ -79,7 +82,12 @@ object SelfTest {
         val host = args[0]
         val port = args[1].toInt()
         val udp = args[2].toInt()
-        val password = args[3]
+        // "-" asks for the office password instead of taking it on the command line.
+        val password = when (args[3]) {
+            "-" -> { print("Office password: "); System.out.flush(); System.console()?.readPassword()?.let { String(it) } ?: readLine().orEmpty() }
+            "-window" -> askInWindow() ?: run { println("No password given."); kotlin.system.exitProcess(2) }
+            else -> args[3]
+        }
         val platform = value(args, "--platform") ?: "android"
         val withFiles = "--files" in args
         // The address the device uses to reach this test's admin side (10.0.2.2 from an Android emulator).
@@ -138,12 +146,15 @@ object SelfTest {
             "${m["os"]} | ${m["model"]} | ${m["cpu"]} x${m.int("cores")} | ${m.int("ramMB")} MB | disk ${m.int("diskFreeGB")}/${m.int("diskGB")} GB | battery ${m["battery"]}"
         }
         check("Rules round trip") {
+            val before = Policy.fromMsg(c.request(Msg("getpolicy")))
             val p = Policy(blockedApps = listOf("chess", "com.example.game"), blockedSites = listOf("youtube.com"), hoursOn = true,
                 from = "22:00", to = "06:00", days = listOf(1, 3, 5), version = Ticks.utcNow())
             c.request(p.toMsg("setpolicy"))
             val back = Policy.fromMsg(c.request(Msg("getpolicy")))
             expect(back == p) { "policy differs: $back vs $p" }
-            c.request(Policy(version = Ticks.utcNow(), shotMinutes = 0).toMsg("setpolicy"))   // leave the device unblocked
+            // Put the device's own rules back (a newer version, so the admin apps don't overwrite them with the test rules).
+            c.request(before.copy(version = Ticks.utcNow()).toMsg("setpolicy"))
+            expect(Policy.fromMsg(c.request(Msg("getpolicy"))).copy(version = 0) == before.copy(version = 0)) { "rules not restored" }
             back.hoursText
         }
         check("Report for today") {
@@ -154,8 +165,11 @@ object SelfTest {
             expectError("date") { c.request(Msg("report").set("date", "../../etc")) }
             expectError("name") { c.request(Msg("shot").set("date", "2026-01-01").set("name", "../key")) }
         }
-        check("Restart refused in test mode") {
-            expectError("test mode") { c.request(Msg("power").set("a", "restart")) }
+        check(if (platform == "android") "Restart is refused (phones can't be restarted remotely)" else "Restart refused in test mode") {
+            // A real phone refuses because Android doesn't allow it; a computer or emulator under test refuses in test mode.
+            val e = expectError("") { c.request(Msg("power").set("a", "restart")) }
+            expect(e.contains("test mode") || e.contains("restarted")) { "unexpected answer: $e" }
+            e
         }
         check("Open website refuses non-web addresses") {
             for (bad in listOf("file:///etc/passwd", "javascript:alert(1)", "ftp://x.com", "", "http://", "smb://server/share")) {
@@ -215,7 +229,8 @@ object SelfTest {
                 val m = c.request(Msg("paths"))
                 desktop = m["desktop"] ?: ""
                 outbox = m["outbox"] ?: ""
-                expect(m["sep"] == "/" && desktop.startsWith("/")) { "paths ${m.fields}" }
+                val sep = if (platform == "windows") "\\" else "/"
+                expect(m["sep"] == sep && (desktop.startsWith("/") || platform == "windows")) { "paths ${m.fields}" }
                 desktop
             }
             check("List storage and a folder") {
@@ -317,5 +332,50 @@ object FakeAgent {
         server.start()
         println("Pretend phone running on port ${value(args, "--port") ?: Const.TCP_PORT}, files in ${storage.path}")
         Thread.sleep(Long.MAX_VALUE)
+    }
+}
+
+/** Asks for the office password in a small window, so it never appears on a command line or in a log. */
+private fun askInWindow(): String? {
+    val field = javax.swing.JPasswordField(20)
+    val panel = javax.swing.JPanel(java.awt.BorderLayout(0, 8)).apply {
+        add(javax.swing.JLabel("Type the office password you set on the phone:"), java.awt.BorderLayout.NORTH)
+        add(field, java.awt.BorderLayout.CENTER)
+    }
+    val frame = javax.swing.JFrame("OfficeSight phone check").apply { isUndecorated = true; isVisible = true; setLocationRelativeTo(null); isAlwaysOnTop = true }
+    val pane = javax.swing.JOptionPane(panel, javax.swing.JOptionPane.PLAIN_MESSAGE, javax.swing.JOptionPane.OK_CANCEL_OPTION)
+    val dialog = pane.createDialog(frame, "OfficeSight phone check")
+    dialog.isAlwaysOnTop = true
+    dialog.addWindowFocusListener(object : java.awt.event.WindowAdapter() {
+        override fun windowGainedFocus(e: java.awt.event.WindowEvent?) { field.requestFocusInWindow() }
+    })
+    dialog.isVisible = true
+    val ok = pane.value == javax.swing.JOptionPane.OK_OPTION
+    dialog.dispose(); frame.dispose()
+    return if (ok) String(field.password).takeIf { it.isNotEmpty() } else null
+}
+
+/** Steps of a rules test; the script that calls it opens the blocked app or site on the device in between. */
+object RuleCheck {
+    fun run(args: List<String>) {
+        if (args.size < 4) { println("usage: rule HOST PORT PASSWORD block-app APP | block-site SITE | expect-alert TEXT | clear"); exitProcess(2) }
+        val c = AgentClient.connect(args[0], args[1].toInt(), Crypto.deriveKey(args[2]))
+        val what = args.getOrNull(4) ?: ""
+        try {
+            when (args[3]) {
+                "block-app" -> c.request(Policy(blockedApps = listOf(what.lowercase()), version = Ticks.utcNow()).toMsg("setpolicy"))
+                "block-site" -> c.request(Policy(blockedSites = Policy.splitSites(what), version = Ticks.utcNow()).toMsg("setpolicy"))
+                "clear" -> c.request(Policy(version = Ticks.utcNow()).toMsg("setpolicy"))
+                "expect-alert" -> {
+                    val lines = String(c.request(Msg("alerts")).body, Charsets.UTF_8).split('\n').filter { it.isNotBlank() }
+                    val hit = lines.firstOrNull { it.lowercase().contains(what.lowercase()) }
+                    if (hit == null) { println("FAIL  no alert containing '$what' (alerts: ${lines.joinToString(" / ")})"); exitProcess(1) }
+                    println("PASS  alert: ${hit.replace('\t', ' ')}")
+                }
+                else -> { println("unknown step ${args[3]}"); exitProcess(2) }
+            }
+            if (args[3] != "expect-alert") println("PASS  ${args[3]} $what")
+        } finally { c.close() }
+        exitProcess(0)
     }
 }

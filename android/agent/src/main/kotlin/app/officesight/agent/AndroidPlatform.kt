@@ -75,20 +75,32 @@ class AndroidPlatform(private val ctx: Context) : AgentPlatform {
         return Activity(idle, label, c?.currentSite ?: "", true)
     }
 
-    /** The app in front, from Android's usage history (when control and app rules are off). */
-    private fun usageForeground(): String? {
+    private var usagePkg: String? = null
+    private var usageReadTo = 0L
+
+    /**
+     * The app in front, from Android's usage history (when control and app rules are off).
+     * Remembers the last app seen and reads only newer events, so an app that has been open for hours is still found.
+     */
+    @Synchronized private fun usageForeground(): String? {
         return try {
             val usm = ctx.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
             val end = System.currentTimeMillis()
-            val ev = usm.queryEvents(end - 60 * 60 * 1000L, end)
+            val start = if (usageReadTo in 1 until end) usageReadTo - 1000 else end - 24 * 60 * 60 * 1000L
+            val ev = usm.queryEvents(start, end)
             val e = UsageEvents.Event()
-            var pkg: String? = null
             while (ev.hasNextEvent()) {
                 ev.getNextEvent(e)
                 @Suppress("DEPRECATION")
-                if (e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) pkg = e.packageName
+                if (e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) usagePkg = e.packageName
             }
-            pkg
+            if (usagePkg == null) {
+                // Nothing came to the front in the last day: use the app used most recently.
+                usagePkg = usm.queryUsageStats(UsageStatsManager.INTERVAL_BEST, end - 7 * 24 * 60 * 60 * 1000L, end)
+                    ?.filter { it.lastTimeUsed > 0 }?.maxByOrNull { it.lastTimeUsed }?.packageName
+            }
+            usageReadTo = end
+            usagePkg
         } catch (e: Exception) { null }
     }
 

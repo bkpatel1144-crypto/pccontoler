@@ -94,6 +94,8 @@ jobs:
           cp agent/build/outputs/apk/debug/agent-debug.apk "../dist-android/OfficeSight-Employee-$v-Android-test.apk"
           cp admin/build/outputs/apk/debug/admin-debug.apk "../dist-android/OfficeSight-Admin-$v-Android-test.apk"
           [ -f "$RUNNER_TEMP/e2e-screen.png" ] && cp "$RUNNER_TEMP/e2e-screen.png" ../dist-android/emulator-test-screen.png
+          for n in blocked site admin; do [ -f "$RUNNER_TEMP/e2e-$n.png" ] && cp "$RUNNER_TEMP/e2e-$n.png" "../dist-android/emulator-test-$n.png"; done
+          true
           ls -l ../dist-android
 
       - name: Publish the APKs as the android-latest pre-release

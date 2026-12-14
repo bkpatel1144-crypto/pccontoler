@@ -23,6 +23,8 @@ namespace OfficeConnect.Admin
         string current = "";
         string desktop, fromAdmin, outbox;
 
+        string RootName { get { return tile.IsMacPc ? "This Mac" : tile.IsAndroidPc ? "This phone" : "This PC"; } }
+
         public FileBrowserForm(MainForm main, PcTile tile)
         {
             this.main = main;
@@ -38,8 +40,9 @@ namespace OfficeConnect.Admin
 
             gNav = new GlassGroup();
             gNav.AddIcon(Ico.Up, "Up one folder (Backspace)", delegate { GoUp(); });
-            gNav.AddButton("This PC", Ico.Pc, delegate { Navigate(""); }, "All drives");
-            gNav.AddButton("Desktop", Ico.Desktop, delegate { if (desktop != null) Navigate(desktop); }, "The employee's desktop");
+            gNav.AddButton(RootName, tile.IsAndroidPc ? Ico.Phone : Ico.Pc, delegate { Navigate(""); }, tile.IsAndroidPc ? "All storage on the phone" : "All drives");
+            gNav.AddButton(tile.IsAndroidPc ? "OfficeSight folder" : "Desktop", Ico.Desktop, delegate { if (desktop != null) Navigate(desktop); },
+                tile.IsAndroidPc ? "Download › OfficeSight on the phone" : "The employee's desktop");
             gNav.AddButton("Send to Admin", Ico.Inbox, delegate { if (outbox != null) Navigate(outbox); }, "Files the employee left for you");
             gNav.AddIcon(Ico.Refresh, "Refresh", delegate { Navigate(current); });
 
@@ -48,7 +51,7 @@ namespace OfficeConnect.Admin
             gTransfer.AddButton("Upload here", Ico.Upload, delegate { UploadHere(); }, "Copy files from this PC into the open folder");
 
             pathBox = new TextField { Hint = "Folder path" };
-            pathBox.Box.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Navigate(pathBox.Text.Trim() == "This PC" ? "" : pathBox.Text.Trim()); } };
+            pathBox.Box.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Navigate(pathBox.Text.Trim() == RootName ? "" : pathBox.Text.Trim()); } };
             pathBox.Box.AccessibleName = "Folder path. Type a path and press Enter.";
 
             listCard = new Card { Padding = new Padding(Sp.X8) };
@@ -151,7 +154,7 @@ namespace OfficeConnect.Admin
             {
                 var entries = await Task.Run(() => client.List(path, false));
                 current = path;
-                pathBox.Text = path == "" ? (tile.IsMacPc ? "This Mac" : tile.IsAndroidPc ? "This phone" : "This PC") : path;
+                pathBox.Text = path == "" ? RootName : path;
                 list.BeginUpdate();
                 list.Items.Clear();
                 foreach (var en in entries.OrderByDescending(x => x.IsDir).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase))

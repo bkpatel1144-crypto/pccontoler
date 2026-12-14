@@ -85,6 +85,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import app.officesight.core.LocalNet
+import app.officesight.core.Msg
 import app.officesight.core.Policy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -146,6 +147,7 @@ class AdminActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (intent?.getStringExtra("page") == "notes") stack = listOf(Page.Devices, Page.Notes)
+        if (BuildConfig.DEBUG && intent?.hasExtra("ci_password") == true) ciSetup(intent)
         setContent {
             OfficeTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -164,6 +166,32 @@ class AdminActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getStringExtra("page") == "notes" && stack.last() != Page.Notes) stack = stack + Page.Notes
+    }
+
+    /**
+     * Debug builds only: the emulator test (android/ci/e2e.sh) sets the password, adds a device by address, waits for it,
+     * fetches one picture through the app's own connection and opens the live screen, logging each step as "OfficeSightCI".
+     */
+    private fun ciSetup(i: Intent) {
+        val log = { t: String -> android.util.Log.i("OfficeSightCI", t) }
+        Admin.setPassword(i.getStringExtra("ci_password") ?: return)
+        i.getStringExtra("ci_add")?.let { log("admin add ${it}: ${Admin.addByAddress(it)}") }
+        Thread {
+            val until = System.currentTimeMillis() + 60_000
+            var d: DeviceState? = null
+            while (d == null && System.currentTimeMillis() < until) {
+                d = Admin.devices.value.firstOrNull { it.online && Admin.client(it.id) != null }
+                if (d == null) Thread.sleep(500)
+            }
+            if (d == null) { log("admin FAIL: no device online: ${Admin.devices.value.map { it.pc.host + " " + it.error }}"); return@Thread }
+            log("admin online: ${d.pc.machine} platform=${d.pc.platform} user=${d.user} app=${d.app}")
+            try {
+                val f = Admin.client(d.id)!!.request(Msg("frame").set("w", 480).set("q", 50), 20_000)
+                log("admin frame: ${f.int("w")}x${f.int("h")} ${f.body.size} bytes")
+            } catch (e: Exception) { log("admin FAIL: frame ${e.message}") }
+            val id = d.id
+            runOnUiThread { stack = listOf(Page.Devices, Page.Device(id), Page.Live(id)) }
+        }.start()
     }
 
     private fun start() {
