@@ -30,7 +30,7 @@ enum SelfTest {
     static func expectError(_ body: () throws -> Void, contains: String) throws -> String {
         do { try body() } catch {
             let text = error.localizedDescription
-            try expect(text.lowercased().contains(contains.lowercased()), "unexpected error: \(text)")
+            try expect(contains.isEmpty || text.lowercased().contains(contains.lowercased()), "unexpected error: \(text)")
             return text
         }
         throw Fail("no error")
