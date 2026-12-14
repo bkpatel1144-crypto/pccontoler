@@ -120,7 +120,10 @@ enum SelfTest {
             return try expectError({ _ = try c.request(Msg("shot").set("date", "2026-01-01").set("name", "../key")) }, contains: "name")
         }
         check("Restart refused in test mode") {
-            try expectError({ _ = try c.request(Msg("power").set("a", "restart")) }, contains: phone ? "restarted" : "test mode")
+            // A real phone refuses because Android doesn't allow it; a device in test mode refuses because of test mode.
+            let e = try expectError({ _ = try c.request(Msg("power").set("a", "restart")) }, contains: "")
+            try expect(e.contains("test mode") || (phone && e.contains("restarted")), "unexpected answer: \(e)")
+            return e
         }
         check("Open website refuses non-web addresses") {
             for bad in ["file:///etc/passwd", "javascript:alert(1)", "ftp://x.com", "", "http://", "smb://server/share"] {
