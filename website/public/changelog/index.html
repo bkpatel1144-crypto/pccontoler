@@ -23,7 +23,7 @@
 <link rel="icon" href="/favicon-64.png" sizes="64x64" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
-<link rel="stylesheet" href="/assets/site.css?v=2b76f0d7a6">
+<link rel="stylesheet" href="/assets/site.css?v=a544e1e68b">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"OfficeSight","url":"https://officesight-app.web.app","logo":"https://officesight-app.web.app/icon-512.png"}</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://officesight-app.web.app/"},{"@type":"ListItem","position":2,"name":"What's New in OfficeSight","item":"https://officesight-app.web.app/changelog"}]}</script>
 </head>
@@ -218,6 +218,181 @@
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { ink = prop('--ink') || ink; draw(); });
     layout();
   }
+  // ---------- home page motion (each part runs only where its element exists) ----------
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  // Runs draw(t) every frame while the element is on screen and the tab is visible; once if motion is reduced.
+  const animate = (el, draw) => {
+    let on = false, raf = 0, seen = true;
+    const frame = (t) => { draw(t); raf = on ? requestAnimationFrame(frame) : 0; };
+    const sync = () => {
+      const want = seen && !document.hidden && !calm.matches;
+      if (want && !on) { on = true; if (!raf) raf = requestAnimationFrame(frame); }
+      else if (!want) { on = false; if (!raf) requestAnimationFrame(draw); }
+    };
+    if ('IntersectionObserver' in window) new IntersectionObserver(es => { seen = es[0].isIntersecting; sync(); }).observe(el);
+    document.addEventListener('visibilitychange', sync);
+    calm.addEventListener('change', sync);
+    sync();
+    return sync;
+  };
+  const SPECTRUM = ['#3b82f6', '#06b6d4', '#10b981', '#84cc16', '#f59e0b', '#f43f5e', '#8b5cf6'];
+
+  // Headline types itself. The full text stays in the page for search engines and screen readers.
+  const typed = document.querySelector('[data-type]');
+  if (typed && !calm.matches) {
+    const parts = [...typed.children], texts = parts.map(p => p.textContent);
+    typed.setAttribute('aria-label', typed.textContent.replace(/\s+/g, ' ').trim());
+    typed.style.minHeight = typed.offsetHeight + 'px';
+    parts.forEach(p => { p.textContent = ''; p.setAttribute('aria-hidden', 'true'); });
+    const caret = document.createElement('i'); caret.className = 'caret'; caret.setAttribute('aria-hidden', 'true');
+    parts[0].append(caret);
+    let pi = 0, ci = 0;
+    const tick = () => {
+      if (pi >= parts.length) {
+        setTimeout(() => { caret.classList.add('gone'); typed.style.minHeight = ''; typed.removeAttribute('aria-label'); parts.forEach(p => p.removeAttribute('aria-hidden')); }, 1600);
+        return;
+      }
+      const p = parts[pi];
+      p.textContent = texts[pi].slice(0, ++ci); p.append(caret);
+      if (ci >= texts[pi].length) { pi++; ci = 0; setTimeout(tick, 420); }
+      else setTimeout(tick, 34 + Math.random() * 46);
+    };
+    setTimeout(tick, 450);
+  }
+
+  // Hero: a field of small coloured dashes that lean towards the pointer (or a slowly wandering point).
+  const field = document.querySelector('.hero-x .field'), fg = field && field.getContext && field.getContext('2d');
+  if (fg) {
+    const host = field.parentElement;
+    let W = 0, H = 0, dpr = 1, pts = [], fx = -1, fy = 0, tx = 0, ty = 0, inside = false;
+    const layout = () => {
+      W = host.clientWidth; H = host.clientHeight; if (!W || !H) return;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      field.width = Math.round(W * dpr); field.height = Math.round(H * dpr);
+      const gap = W < 640 ? 28 : 34; let seed = 11;
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      pts = [];
+      for (let y = gap / 2; y < H; y += gap) for (let x = gap / 2; x < W; x += gap)
+        pts.push(x + (rnd() - 0.5) * gap * 0.8, y + (rnd() - 0.5) * gap * 0.8, (rnd() * SPECTRUM.length) | 0, rnd() * 6.283, 0.6 + rnd() * 0.8);
+      if (fx < 0) { fx = tx = W / 2; fy = ty = H * 0.6; }
+    };
+    const draw = (t) => {
+      if (!W) return;
+      t = t || 0;
+      if (!inside) { tx = W / 2 + Math.cos(t / 4300) * W * 0.22; ty = H * 0.62 + Math.sin(t / 3100) * H * 0.16; }
+      const k = calm.matches ? 1 : 0.06; fx += (tx - fx) * k; fy += (ty - fy) * k;
+      fg.setTransform(dpr, 0, 0, dpr, 0, 0); fg.clearRect(0, 0, W, H);
+      fg.lineWidth = 1.6; fg.lineCap = 'round';
+      const R = Math.max(W, H) * 0.6, dark = getComputedStyle(document.documentElement).colorScheme === 'dark';
+      for (let i = 0; i < pts.length; i += 5) {
+        const x = pts[i] + Math.sin(t / 1700 + pts[i + 3]) * 3, y = pts[i + 1] + Math.cos(t / 2100 + pts[i + 3]) * 3;
+        const dx = fx - x, dy = fy - y, d = Math.hypot(dx, dy) || 1, near = Math.max(0, 1 - d / R);
+        const edge = Math.min(1, y / (H * 0.1)) * Math.min(1, (H - y) / (H * 0.3));
+        const a = (0.12 + 0.7 * near * near * near) * edge * (dark ? 1.15 : 1);
+        if (a < 0.03) continue;
+        const len = (1.5 + 6 * near * near) * pts[i + 4], ux = dx / d * len, uy = dy / d * len;
+        const push = near * near * near * 18, ox = -dx / d * push, oy = -dy / d * push;
+        fg.globalAlpha = Math.min(a, 0.9); fg.strokeStyle = SPECTRUM[pts[i + 2]];
+        fg.beginPath(); fg.moveTo(x + ox - ux, y + oy - uy); fg.lineTo(x + ox + ux, y + oy + uy); fg.stroke();
+      }
+      fg.globalAlpha = 1;
+    };
+    host.addEventListener('pointermove', e => { const b = host.getBoundingClientRect(); tx = e.clientX - b.left; ty = e.clientY - b.top; inside = true; if (calm.matches) draw(0); });
+    host.addEventListener('pointerleave', () => { inside = false; });
+    if ('ResizeObserver' in window) new ResizeObserver(() => { layout(); draw(performance.now()); }).observe(host); else window.addEventListener('resize', layout);
+    layout();
+    animate(host, draw);
+  }
+
+  // Black stage: a lens of particles circling the logo, tilted like rings seen from the side.
+  const lens = document.querySelector('.lens canvas'), lg = lens && lens.getContext && lens.getContext('2d');
+  if (lg) {
+    const box = lens.parentElement, stage = box.closest('.stage');
+    let W = 0, H = 0, dpr = 1, ps = [], tilt = 0.34, tiltTo = 0.34, spin = 0, spinTo = 0;
+    const layout = () => {
+      W = box.clientWidth; H = box.clientHeight; if (!W) return;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      lens.width = Math.round(W * dpr); lens.height = Math.round(H * dpr);
+      ps = []; let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      [0.3, 0.4, 0.5, 0.61, 0.73, 0.86, 1].forEach((r, ring) => {
+        const n = Math.round(50 + r * 150);
+        for (let i = 0; i < n; i++) ps.push(r, (i / n) * 6.2832 + rnd() * 0.05, (ring % 2 ? 1 : -1) * (0.00006 + 0.00016 * (1 - r)), rnd());
+      });
+    };
+    const draw = (t) => {
+      if (!W) return;
+      t = t || 0;
+      tilt += (tiltTo - tilt) * 0.05; spin += (spinTo - spin) * 0.05;
+      lg.setTransform(dpr, 0, 0, dpr, 0, 0); lg.clearRect(0, 0, W, H);
+      const cx = W / 2, cy = H / 2, R = Math.min(W * 0.46, H * 1.3);
+      for (let i = 0; i < ps.length; i += 4) {
+        const r = ps[i], a = ps[i + 1] + t * ps[i + 2] + spin, z = Math.sin(a), depth = (z + 1) / 2;
+        const x = cx + Math.cos(a) * r * R, y = cy + z * r * R * tilt;
+        const hue = (a * 57.3 + t * 0.012 + r * 90) % 360;
+        lg.globalAlpha = (0.12 + 0.8 * depth) * (0.55 + 0.45 * (1 - r)) * (0.7 + 0.3 * ps[i + 3]);
+        lg.fillStyle = 'hsl(' + hue + ' 90% 64%)';
+        const s = 0.6 + 1.6 * depth;
+        lg.fillRect(x - s / 2, y - s / 2, s, s);
+      }
+      lg.globalAlpha = 1;
+    };
+    stage.addEventListener('pointermove', e => { const b = stage.getBoundingClientRect(); tiltTo = 0.2 + 0.3 * (e.clientY - b.top) / b.height; spinTo = ((e.clientX - b.left) / b.width - 0.5) * 0.6; });
+    stage.addEventListener('pointerleave', () => { tiltTo = 0.34; spinTo = 0; });
+    if ('ResizeObserver' in window) new ResizeObserver(() => { layout(); draw(performance.now()); }).observe(box);
+    layout();
+    animate(box, draw);
+    // The app window rises and settles as the stage scrolls into view.
+    const shot = stage.querySelector('.showcase');
+    if (shot) {
+      const rise = () => {
+        const b = shot.getBoundingClientRect(), vh = innerHeight;
+        const p = calm.matches ? 1 : Math.max(0, Math.min(1, (vh - b.top) / (vh * 0.75)));
+        shot.style.setProperty('--p', p.toFixed(3));
+      };
+      addEventListener('scroll', rise, { passive: true }); addEventListener('resize', rise); rise();
+    }
+  }
+
+  // Feature chips gliding along an arc; they pause while the pointer is over them.
+  const arc = document.querySelector('.chip-arc');
+  if (arc) {
+    const chips = [...arc.querySelectorAll('li')];
+    let off = 0, last = 0, held = false, W = 0;
+    const place = (t) => {
+      t = t || 0;
+      const dt = last ? Math.min(64, t - last) : 0; last = t;
+      if (!held && !calm.matches) off += dt * 0.035;
+      W = arc.clientWidth;
+      const step = W < 640 ? 58 : 70, total = chips.length * step, A = W < 640 ? 34 : 56;
+      chips.forEach((c, i) => {
+        let x = ((i * step - off) % total + total) % total - step;
+        const u = Math.max(0, Math.min(1, (x + step / 2) / W));
+        const y = A * (1 - Math.sin(Math.PI * u));
+        c.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+        c.style.opacity = x < -step / 2 || x > W ? 0 : 1;
+      });
+    };
+    arc.addEventListener('pointerenter', () => { held = true; });
+    arc.addEventListener('pointerleave', () => { held = false; });
+    arc.classList.add('live');
+    if ('ResizeObserver' in window) new ResizeObserver(() => place(performance.now())).observe(arc);
+    animate(arc, place);
+  }
+
+  // A statement that lights up word by word as it scrolls through the screen.
+  const lit = document.querySelector('[data-lit]');
+  if (lit && !calm.matches) {
+    const words = [...lit.children];
+    lit.classList.add('lit-ready');
+    const light = () => {
+      const b = lit.getBoundingClientRect(), vh = innerHeight;
+      const p = Math.max(0, Math.min(1, (vh * 0.82 - b.top) / (b.height + vh * 0.25)));
+      const n = Math.round(p * words.length);
+      words.forEach((w, i) => w.classList.toggle('on', i < n));
+    };
+    addEventListener('scroll', light, { passive: true }); addEventListener('resize', light); light();
+  }
+
   const menus = [...document.querySelectorAll('.dl-menu')];
   // "This device" only when the browser says exactly which chip this is (Chrome and Edge do; Safari does not).
   const ua = navigator.userAgent, os = /Android/.test(ua) ? 'android' : /Mac/.test(navigator.platform || ua) ? 'mac' : /Win/.test(navigator.platform || ua) ? 'win' : '';
