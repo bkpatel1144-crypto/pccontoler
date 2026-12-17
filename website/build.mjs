@@ -11,8 +11,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const CSS_HASH = createHash("sha256").update(readFileSync(join(here, "src", "site.css"))).digest("hex").slice(0, 10);   // new file name on every change, so browsers never keep an old look
 const pub = join(here, "public");
 const SITE = "https://officesight-app.web.app";
-const VERSION = "1.3.0";
-const RELEASED = "2026-12-12";
+const VERSION = "1.4.0";          // Windows apps
+const MOBILE_VERSION = "1.3.0";   // Mac and Android apps (the 1.4 office tools come to them next)
+const RELEASED = "2026-12-17";
 const CONTACT_EMAIL = process.env.CONTACT_EMAIL || "";   // shown on the contact page only when set
 
 // ---------- downloads (a file that isn't in public/downloads yet shows as "on its way") ----------
@@ -20,7 +21,8 @@ const dl = (file) => {
   const p = join(pub, "downloads", file);
   if (!existsSync(p)) return null;
   const mb = statSync(p).size / 1048576;
-  return { href: `/downloads/${file}`, size: mb < 1 ? `${Math.max(1, Math.round(mb * 1024))} KB` : `${mb.toFixed(1)} MB` };
+  const v = (file.match(/-(\d+\.\d+\.\d+)-/) || [])[1] || VERSION;
+  return { version: v, href: `/downloads/${file}`, size: mb < 1 ? `${Math.max(1, Math.round(mb * 1024))} KB` : `${mb.toFixed(1)} MB` };
 };
 // ---------- unsigned Windows programs must not go on the website ----------
 // Windows 11 Smart App Control blocks unsigned programs and SmartScreen warns about them, and an unsigned download
@@ -73,10 +75,10 @@ for (const zip of [`OfficeSight-Admin-${VERSION}-Windows.zip`, `OfficeSight-Empl
 const files = {
   adminWin: dl(`OfficeSight-Admin-${VERSION}-Windows.zip`),
   employeeWin: dl(`OfficeSight-Employee-${VERSION}-Windows.zip`),
-  adminMac: dl(`OfficeSight-Admin-${VERSION}-Mac.zip`),
-  employeeMac: dl(`OfficeSight-Employee-${VERSION}-Mac.zip`),
-  adminAndroid: dl(`OfficeSight-Admin-${VERSION}-Android.apk`),
-  employeeAndroid: dl(`OfficeSight-Employee-${VERSION}-Android.apk`),
+  adminMac: dl(`OfficeSight-Admin-${MOBILE_VERSION}-Mac.zip`),
+  employeeMac: dl(`OfficeSight-Employee-${MOBILE_VERSION}-Mac.zip`),
+  adminAndroid: dl(`OfficeSight-Admin-${MOBILE_VERSION}-Android.apk`),
+  employeeAndroid: dl(`OfficeSight-Employee-${MOBILE_VERSION}-Android.apk`),
 };
 
 // ---------- icons (inline SVG, no icon font) ----------
@@ -601,7 +603,7 @@ const mockup = `
 
 const features = [
   ["eye", "Live screens", "Every computer as a live picture, refreshed every couple of seconds. Open one to watch it full size, as smooth as your network allows."],
-  ["mouse", "Remote control", "Take over the mouse and keyboard to fix something or show someone how. A red notice tells the employee you're in control."],
+  ["mouse", "Remote control", "Take over the mouse and keyboard to fix something or show someone how. Every view and control session is written to the activity log the employee can open."],
   ["files", "Send and collect files", "Drop a file onto a computer, browse its folders, or collect what employees put in their Send to Admin folder."],
   ["tree", "Network map", "A tree of every Windows PC and Mac with OfficeSight, your own groups, and every other device on the network, phones and printers included."],
   ["shield", "Rules that stick", "Block apps, websites and USB drives. Rules keep working when your app is closed and can apply only in work hours."],
@@ -612,6 +614,9 @@ const features = [
   ["lock", "Lock screens", "Lock one screen or every screen with one click, for breaks, meetings or end of day. Work stays open underneath."],
   ["wake", "Wake, restart, shut down", "Switch computers on over the network, restart them, shut them down or sign people out at the end of the day."],
   ["laptop", "Windows, Mac and Android", "Same features on computers. Watch Macs from a Windows PC, the whole office from your MacBook, and the office phones too."],
+  ["clock", "Attendance and salary sheet", "A monthly sheet with present, late, half day and absent, paid days and pay, built from when each PC was used. Export it for Excel."],
+  ["power", "PC health and fix tools", "See which PCs have a full disk, antivirus off or a waiting restart, then end stuck apps, restart services or run a command without taking over the screen."],
+  ["eye", "Fair and private", "Employees see exactly what is recorded, their own hours and every admin action. Meetings count as work, and banking or chosen apps are blurred."],
 ];
 
 const featureTiles = (list) => list.map(([icon, title, text]) => `
@@ -627,9 +632,11 @@ const faqs = [
   ["Is OfficeSight free?", "Yes. There is no subscription, no account and no limit on the number of computers."],
   ["Does it work on Mac?", "Yes. Both apps run on Windows 10 and 11 and on macOS 13 Ventura or newer, on Apple silicon and Intel. A Windows admin can watch Macs and a Mac admin can watch Windows PCs."],
   ["Our office has several Wi-Fi networks from different internet companies. Can one admin see them all?", "Yes. Connect the admin computer to every network at the same time (a network cable, its own Wi-Fi and a USB Wi-Fi adapter, for example) and make sure the routers use different addresses. Computers from every network then appear in the one admin app. See Several Wi-Fi networks in the setup guide."],
+  ["Can I see and control the office computers while I travel?", "Yes, two ways, without our servers. Easiest: leave the office admin computer on and reach it with a free remote desktop app such as Chrome Remote Desktop. Or join your laptop to the office through your own VPN (Tailscale or ZeroTier, for example) and type the office network in Settings → Use from outside the office. See Use from outside the office in the setup guide."],
+  ["Can it make our attendance and salary sheet?", "Yes, on Windows (version 1.4). Attendance shows present, late, half day and absent for each day of the month from when each PC was used, with paid days and pay from each employee's monthly salary. You set the office start time, grace minutes, half day, weekly off, holidays and late-mark rule, fix any day, and export the month for Excel."],
   ["Does it work on Android phones?", "Yes, on office phones with Android 8 or newer. You can view the screen, help by tapping and typing, send and collect files, send messages, lock the screen, block apps and websites and see a work report. Android asks the employee to allow screen viewing after every restart, and phones can't be restarted or shut down remotely. The admin app runs on Android too."],
   ["Do the computers need the internet?", "No. OfficeSight works on your office network (Wi-Fi or cable). Screens, files and reports go straight from each computer to the admin app and never through the internet or any cloud server."],
-  ["Will employees know?", "Yes, and they should. A small OfficeSight icon is always visible. Your dashboard shows a small, low-detail preview of each screen; a black notice appears while you view a screen full size, and a red notice while you control it. You must tell employees in writing before you install it; the setup guide includes a short notice you can use."],
+  ["Will employees know?", "Yes, and they should. A small OfficeSight icon is always visible, and every time you view or control a screen is written to the activity log the employee can open from that icon (\u201cWhat my administrator did\u201d). Your dashboard shows a small, low-detail preview of each screen. You must tell employees in writing before you install it; the setup guide includes a short notice you can use."],
   ["Does it record keystrokes or passwords?", "No. OfficeSight never logs keystrokes, never captures passwords and has no hidden mode."],
   ["Can an employee turn it off?", "Not without the office password and an administrator account. On Windows it runs as a protected service. On a Mac, if it is stopped, it starts again and you get an alert."],
   ["Our office has several Wi-Fi networks. Does it work?", "Yes. Computers on the same Wi-Fi as the admin app appear by themselves. A computer on another Wi-Fi (another router) connects to the admin app instead: put the admin computer on the main Wi-Fi, then type its address once on that computer under Other Wi-Fi. The admin app groups computers by network, and you can name each one. The setup guide shows each step."],
@@ -662,7 +669,7 @@ const dlCard = (os, role, file, bullets, recommended) => {
   const req = os === "Windows" ? "Windows 10 or 11 · x64 and ARM" : os === "Android" ? "Android 8 or newer · phones and tablets" : "macOS 13 Ventura or newer · Apple silicon and Intel";
   const btn = file
     ? `<a class="btn ${recommended ? "btn-primary" : "btn-tonal"}" href="${file.href}" download>${I.download}Download ${role === "Admin" ? "admin app" : "employee app"} for ${os}</a>
-        <span class="meta">Version ${VERSION} · ${os === "Android" ? "APK" : "ZIP"} · ${file.size} · ${req}</span>`
+        <span class="meta">Version ${file.version} · ${os === "Android" ? "APK" : "ZIP"} · ${file.size} · ${req}</span>`
     : `<span class="btn btn-tonal" aria-disabled="true">${I.download}Being prepared</span>
         <span class="meta">The ${os} ${role === "Admin" ? "admin" : "employee"} app for version ${VERSION} is on its way. ${req}.</span>`;
   return `
@@ -783,7 +790,7 @@ pages.push({
       <p class="lead">OfficeSight is built for fair, open supervision of company computers, not for spying.</p>
       <ul class="checks">
         <li>${I.check}<span>The OfficeSight icon is always visible on every computer.</span></li>
-        <li>${I.check}<span>A black notice shows while you view a screen full size, a red one while you control it. Without it you only get a small preview.</span></li>
+        <li>${I.check}<span>The employee can open their own activity log from the OfficeSight icon and see every time a screen was viewed or controlled.</span></li>
         <li>${I.check}<span>No keystroke logging, no passwords, no hidden mode. Ever.</span></li>
         <li>${I.check}<span>Encrypted with your office password. Nothing leaves your network.</span></li>
       </ul>
@@ -830,6 +837,16 @@ pages.push({
   <div class="wrap grid grid-3">${featureTiles(features)}
   </div>
 </section>
+<section id="office-tools">
+  <div class="wrap">
+    <div class="section-head"><span class="eyebrow">New in 1.4 · Windows</span><h2>Attendance, health and fixes. <span class="soft">Without a cloud.</span></h2><p class="lead">The things small offices asked for most, built into the free admin app.</p></div>
+    <div class="grid grid-3">
+      <article class="tile reveal" id="attendance"><div class="icon">${I.clock}</div><h3>Attendance and salary</h3><p>Open <b>Attendance</b> for a month sheet: P present, L late, H half day, A absent, W weekly off and holidays, with paid days and pay from each employee's monthly salary. Set the start time, grace minutes, half day, weekly off and how many late marks cut half a day. Fix any day, or approve the employee's own request to fix their time. Export for Excel.</p></article>
+      <article class="tile reveal" id="health"><div class="icon">${I.power}</div><h3>PC health and fix tools</h3><p><b>Health</b> lists every PC's disk, antivirus, firewall, restart and memory, plus model and Windows version as an inventory. PCs warn you by themselves. Right-click a PC → <b>Fix in the background</b> to end a stuck app, restart the print spooler, see installed apps or run a command, while the employee keeps working. <b>Why is it offline?</b> explains in plain words what's wrong.</p></article>
+      <article class="tile reveal" id="trust"><div class="icon">${I.eye}</div><h3>Fair and private</h3><p>Each employee reads a plain notice of what is recorded and confirms it, and you see when. From the OfficeSight icon they can open <b>My day</b> and <b>What my administrator did</b>. After time away from the PC they can say meeting, phone call or other work, so it counts as working time. Banking, password and chosen apps are blurred in screenshots.</p></article>
+    </div>
+  </div>
+</section>
 <section class="band" id="rules">
   <div class="wrap split">
     <div>
@@ -860,6 +877,7 @@ pages.push({
         <tr><td>Messages, help requests, lock screen</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
         <tr><td>Restart, shut down, sign out, Wake-on-LAN</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
         <tr><td>Starts by itself after a restart</td><td class="yes">Yes, as a protected service</td><td class="yes">Yes, as a system service</td></tr>
+        <tr><td>Attendance sheet, PC health, fix tools, employee notice (1.4)</td><td class="yes">Yes</td><td>Coming next</td></tr>
         <tr><td>Admin app</td><td class="yes">Windows 10 and 11</td><td class="yes">macOS 13 or newer</td></tr>
       </tbody>
     </table>
@@ -981,7 +999,7 @@ pages.push({
 
     <h2 id="employees">2. Tell your employees</h2>
     <p>Before installing, tell everyone in writing. You can use this notice:</p>
-    <div class="notice"><div><p style="margin:0"><i>“Company computers are monitored with OfficeSight to support work, security and data protection. The administrator always sees a small preview of your screen, can view it live at full size, take control to help, send and receive files, see which apps and websites are used and how long the computer is in use, and keep small screenshots for a few days. A black notice shows while your screen is viewed at full size and a red notice while it is controlled. OfficeSight does not record keystrokes or passwords. Please keep personal activities off company computers.”</i></p></div></div>
+    <div class="notice"><div><p style="margin:0"><i>“Company computers are monitored with OfficeSight to support work, security and data protection. The administrator always sees a small preview of your screen, can view it live at full size, take control to help, send and receive files, see which apps and websites are used and how long the computer is in use, and keep small screenshots for a few days. Every time your screen is viewed or controlled is written to an activity log you can open from the OfficeSight icon. OfficeSight does not record keystrokes or passwords. Please keep personal activities off company computers.”</i></p></div></div>
 
     <h2 id="windows">3. Install on each Windows computer</h2>
     <ol>
@@ -1044,12 +1062,22 @@ pages.push({
     </ol>
     <p class="muted">Nothing changes on the employees' computers, everyone keeps their own internet, and the networks stay separate: the admin computer doesn't join them together. A phone can only be on one Wi-Fi at a time, so the Android admin app sees one network; use a Windows PC or Mac as the admin computer here. Try it with one computer from each network before setting up the whole office.</p>
 
+    <h3 id="away">Use OfficeSight from outside the office (travel, home)</h3>
+    <p>OfficeSight has no cloud server, so it does not open your office to the internet by itself. Choose one of these:</p>
+    <ol>
+      <li><b>Easiest: reach the office admin computer.</b> Leave it on with <b>Settings → Start with Windows</b> turned on (it is by default), install a free remote desktop app such as Chrome Remote Desktop on it, and open it from your phone or laptop wherever you are. You then use the admin app exactly as in the office.</li>
+      <li><b>The admin app on your laptop, through your own private network.</b> Install a private network (VPN) app such as Tailscale or ZeroTier on one office computer that is always on, and turn on its option to share the office network (Tailscale calls it a <i>subnet router</i>). Install the same app on your laptop and sign in to the same account. Then in the admin app on the laptop open <b>Settings → Use from outside the office</b> and type the office network, for example <code>192.168.1.0/24</code>. Office computers appear within a minute; you can also use <b>Add PC</b> with an office computer's address.</li>
+    </ol>
+    <p class="muted">With the second way everything travels encrypted between your own devices; the VPN company sees only that they talk, not the screens. Use a strong office password, and never forward port 47810 on the router to the internet.</p>
+
     <h2 id="use">7. Daily use</h2>
     <ul>
       <li><b>View screen</b> opens a large live view; <b>Control</b> lets you use the mouse and keyboard.</li>
       <li>Right-click a computer (or use its <b>…</b> button) for files, messages, details, websites, lock, restart, wake-up and groups.</li>
       <li><b>Everyone</b> sends a message, locks or unlocks every screen, or wakes up computers that are off.</li>
-      <li><b>Rules</b> blocks apps, websites and USB drives, optionally only in work hours.</li>
+      <li><b>Rules</b> blocks apps, websites and USB drives, optionally only in work hours. It also turns on the “what were you doing?” question for fair idle time and lists apps to blur.</li>
+      <li><b>Attendance</b> shows the month sheet and pay; <b>Rules</b> in that window sets the start time, half day, weekly off and holidays. Double-click an employee to fix a day or set their monthly salary.</li>
+      <li><b>Health</b> shows every PC's disk, antivirus and updates. Right-click a PC → <b>Fix in the background</b> for running apps, services, installed apps and commands; on an offline PC, <b>Why is it offline?</b>.</li>
       <li><b>Scan network</b> in the sidebar lists every device on the network, including computers without OfficeSight.</li>
       <li>Employees put files in the <b>Send to Admin</b> folder on their Desktop; they arrive in your Documents → OfficeSight → Received folder.</li>
     </ul>
@@ -1097,7 +1125,7 @@ pages.push({
   <div class="wrap grid grid-2">
     <article class="tile big"><div class="icon">${I.lock}</div><h3>Encrypted end to end</h3><p>Every screen, file and command is encrypted with AES-256 and signed with HMAC-SHA256. Each connection uses fresh keys made from your office password (PBKDF2, 200,000 rounds) and random numbers from both sides, so recorded traffic is useless and messages can't be changed or replayed.</p></article>
     <article class="tile big"><div class="icon">${I.globe}</div><h3>No cloud, no accounts</h3><p>Nothing is uploaded anywhere. Reports and screenshots stay on each computer until the admin app asks for them. This website only offers the downloads; it never sees your data.</p></article>
-    <article class="tile big"><div class="icon">${I.eye}</div><h3>Visible to employees</h3><p>The OfficeSight icon is always shown. The dashboard shows a small preview; a black notice appears while a screen is viewed full size and a red notice while it is controlled. Employees can message you or ask for help from the icon.</p></article>
+    <article class="tile big"><div class="icon">${I.eye}</div><h3>Visible to employees</h3><p>The OfficeSight icon is always shown, and the employee can open their own activity log from it to see every time a screen was viewed or controlled. The dashboard shows a small preview. Employees can message you or ask for help from the icon.</p></article>
     <article class="tile big"><div class="icon">${I.shield}</div><h3>Hard to switch off, easy to remove</h3><p>The employee app runs as a system service and needs the office password and an administrator account to remove. Every admin action is written to a log on the employee's computer.</p></article>
   </div>
 </section>
@@ -1139,13 +1167,25 @@ pages.push({
 pages.push({
   path: "/changelog", file: "changelog/index.html", priority: "0.5",
   title: "What's New in OfficeSight | Release Notes",
-  description: `Release notes for OfficeSight. Version ${VERSION} adds the Android and Mac apps, a network map, PC details, alerts, work hours and Wake-on-LAN.`,
+  description: `Release notes for OfficeSight. Version ${VERSION} adds an attendance and salary sheet, PC health, background fix tools, a fair-monitoring notice and use from outside the office.`,
   body: `
 <section class="page-hero">
   <div class="wrap doc">
     <span class="eyebrow">Release notes</span>
     <h1>What's new. <span class="soft">Every release.</span></h1>
-    <h2>Version ${VERSION} <span class="muted" style="font-size:18px;font-weight:400">· ${RELEASED}</span></h2>
+    <h2>Version ${VERSION} <span class="muted" style="font-size:18px;font-weight:400">· ${RELEASED} · Windows</span></h2>
+    <ul>
+      <li>Attendance: a month sheet with present, late, half day, absent, weekly off and holidays, total hours, paid days and pay from a monthly salary. Your own rules for start time, grace minutes, half day and late marks. Fix any day; export for Excel.</li>
+      <li>Employees can ask to fix their time (for example a forgotten start) from the OfficeSight icon; you approve or decline in one click and they get a message.</li>
+      <li>Fair idle time: after time away from the PC, employees can say meeting, phone call or other work, and it counts as working time. Turn it on in Rules.</li>
+      <li>Monitoring notice: each employee reads what is recorded and confirms it; PC details show when. Employees can open <b>My day</b> and <b>What my administrator did</b> from the OfficeSight icon.</li>
+      <li>Private apps: banking and password apps, and any apps you list in Rules, are blurred in screenshots and previews.</li>
+      <li>PC health: disk, antivirus, firewall, waiting restart and memory for every PC on one page, with an inventory you can export. PCs send an alert by themselves when something needs attention.</li>
+      <li>Fix in the background: end a stuck app, start, stop or restart a service, list installed apps or run a command on a PC without taking over the screen. The employee gets a short notice.</li>
+      <li>Why is it offline?: right-click an offline PC for a plain-words answer (off, OfficeSight not running, blocked by a firewall, on another network) and a wake-up button.</li>
+      <li>Use from outside the office: Settings → Use from outside the office explains the options and lets the admin app search the office network over your own VPN. See the setup guide.</li>
+    </ul>
+    <h2>Version 1.3.0 <span class="muted" style="font-size:18px;font-weight:400">· 2026-12-12</span></h2>
     <ul>
       <li>Android apps: the employee app for office phones and the admin app for your own phone (Android 8 or newer). Windows and Mac admin apps show phones under Android phones.</li>
       <li>Mac apps: the employee app and the admin app for macOS 13 or newer, with the same features as Windows.</li>
@@ -1256,7 +1296,7 @@ writeFileSync(join(pub, "llms.txt"), `# OfficeSight
 
 > Free office computer monitoring and remote desktop for Windows PCs and Macs on the organisation's own network. Version ${VERSION}.
 
-OfficeSight has two apps. The admin app (Windows 10/11 or macOS 13+) shows every office computer: live screens, remote mouse and keyboard control, two-way file transfer, a network map of Windows PCs, Macs, groups and other devices, rules for apps, websites and USB drives (optionally only in work hours), daily work reports, screenshot history, alerts, messages and help requests, lock screen, restart, shut down, sign out and Wake-on-LAN. The employee app runs on each computer as a system service, starts after every restart and always shows its icon; the admin sees a small preview of each screen, a black notice appears while a screen is viewed full size and a red notice while it is controlled. It never records keystrokes or passwords.
+OfficeSight has two apps. The admin app (Windows 10/11 or macOS 13+) shows every office computer: live screens, remote mouse and keyboard control, two-way file transfer, a network map of Windows PCs, Macs, groups and other devices, rules for apps, websites and USB drives (optionally only in work hours), daily work reports, screenshot history, alerts, messages and help requests, lock screen, restart, shut down, sign out and Wake-on-LAN. The employee app runs on each computer as a system service, starts after every restart and always shows its icon; the admin sees a small preview of each screen, and every view or control session is written to an activity log the employee can open from the OfficeSight icon. It never records keystrokes or passwords.
 
 Everything is encrypted (AES-256-CBC + HMAC-SHA256, key from the office password via PBKDF2-SHA256, 200,000 rounds) and stays on the local network; there are no accounts or cloud servers. Employees must be told in writing before it is installed.
 

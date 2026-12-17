@@ -25,9 +25,17 @@ namespace OfficeConnect.Agent
         public volatile string CurrentTitle = "";
         public volatile int CurrentIdle;
 
+        // 1.4: asking why the PC was idle (fair attendance)
+        readonly string awayDir;
+        public Func<Policy> Rules = () => new Policy();
+        /// <summary>Shows the question to the employee; calls back with the reason (or never, if they ignore it).</summary>
+        public Action<AwayEntry, Action<string>> AskReason;
+        DateTime awaySince = DateTime.MinValue;
+
         public ActivityTracker(string dataDir, Func<bool> signedIn)
         {
             dir = Path.Combine(dataDir, "activity");
+            awayDir = Path.Combine(dataDir, "away");
             this.signedIn = signedIn;
             Directory.CreateDirectory(dir);
         }
@@ -49,6 +57,7 @@ namespace OfficeConnect.Agent
                 try
                 {
                     Sample();
+                    CheckAway();
                     bool active = signedIn() && CurrentIdle < IdleAfterSeconds && CurrentApp.Length > 0;
                     samples++;
                     if (active)
@@ -81,6 +90,86 @@ namespace OfficeConnect.Agent
                 catch { }
                 Thread.Sleep(5000);
             }
+        }
+
+        /// <summary>
+        /// When the employee comes back after the admin's "ask after" minutes, during work hours, asks what they were
+        /// doing. Meetings, calls and work away from the PC then count as working time instead of idle.
+        /// </summary>
+        void CheckAway()
+        {
+            var p = Rules();
+            int askAfter = p.AskAwayMinutes * 60;
+            if (askAfter <= 0 || !signedIn()) { awaySince = DateTime.MinValue; return; }
+            DateTime now = DateTime.Now;
+            if (CurrentIdle >= askAfter)
+            {
+                if (awaySince == DateTime.MinValue) awaySince = now.AddSeconds(-CurrentIdle);
+                return;
+            }
+            if (awaySince == DateTime.MinValue || CurrentIdle > 30) return;
+            DateTime from = awaySince;
+            awaySince = DateTime.MinValue;
+            DateTime to = now.AddSeconds(-CurrentIdle);
+            if (from.Date != to.Date || (to - from).TotalSeconds < askAfter) return;
+            if (!InWorkHours(p, from) && !InWorkHours(p, to)) return;
+            var entry = new AwayEntry { From = from.ToString("HH:mm", CultureInfo.InvariantCulture), To = to.ToString("HH:mm", CultureInfo.InvariantCulture) };
+            string date = Workday.DateKey(from);
+            SaveAway(date, entry);
+            var ask = AskReason;
+            if (ask != null) ask(entry, reason =>
+            {
+                if (!AwayReasons.All.Contains(reason)) return;
+                entry.Reason = reason;
+                SaveAway(date, entry);
+            });
+        }
+
+        static bool InWorkHours(Policy p, DateTime t)
+        {
+            // Without work hours set, any time counts; otherwise only the office's hours and days.
+            return !p.HoursOn || p.BlocksActive(t);
+        }
+
+        readonly object awayLock = new object();
+
+        /// <summary>Adds the entry, or replaces the one that started at the same minute.</summary>
+        void SaveAway(string date, AwayEntry e)
+        {
+            lock (awayLock)
+            {
+                try
+                {
+                    Directory.CreateDirectory(awayDir);
+                    string file = Path.Combine(awayDir, date + ".tsv");
+                    var list = ReadAway(date).Where(a => a.From != e.From).ToList();
+                    list.Add(e);
+                    File.WriteAllLines(file, list.OrderBy(a => a.From, StringComparer.Ordinal).Select(a => a.ToLine()).ToArray(), Encoding.UTF8);
+                }
+                catch { }
+            }
+        }
+
+        public List<AwayEntry> ReadAway(string date)
+        {
+            string file = Path.Combine(awayDir, date + ".tsv");
+            try
+            {
+                if (!File.Exists(file)) return new List<AwayEntry>();
+                return File.ReadAllLines(file, Encoding.UTF8).Select(AwayEntry.FromLine).Where(a => a != null).ToList();
+            }
+            catch { return new List<AwayEntry>(); }
+        }
+
+        /// <summary>One line per day for the attendance sheet (at most 62 days).</summary>
+        public List<WorkDay> BuildDays(string from, string to)
+        {
+            DateTime a = DateTime.ParseExact(from, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+            DateTime b = DateTime.ParseExact(to, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+            if (b < a || (b - a).TotalDays > 62) throw new ArgumentException("Ask for 62 days or fewer.");
+            var r = new List<WorkDay>();
+            for (var d = a; d <= b; d = d.AddDays(1)) r.Add(WorkDay.FromReport(BuildReport(Workday.DateKey(d))));
+            return r;
         }
 
         static void Bump(Dictionary<string, int> d, string k) { int v; d.TryGetValue(k, out v); d[k] = v + 1; }
@@ -148,6 +237,8 @@ namespace OfficeConnect.Agent
         public DayReport BuildReport(string date)
         {
             var r = new DayReport { Date = date };
+            r.Away = ReadAway(date);
+            r.OffPcMinutes = r.Away.Where(x => AwayReasons.CountsAsWork(x.Reason)).Sum(x => x.Minutes);
             string file = Path.Combine(dir, date + ".tsv");
             if (!File.Exists(file)) return r;
             var apps = new Dictionary<string, int>();
@@ -222,6 +313,7 @@ namespace OfficeConnect.Agent
                         {
                             int w, h;
                             byte[] jpg = ScreenGrabber.Capture(1280, 50, out w, out h);
+                            if (p.IsPrivate(activity.CurrentApp, activity.CurrentTitle)) jpg = ImageUtil.Blur(jpg);
                             string day = Path.Combine(dir, DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
                             Directory.CreateDirectory(day);
                             File.WriteAllBytes(Path.Combine(day, DateTime.Now.ToString("HHmmss", CultureInfo.InvariantCulture) + ".jpg"), jpg);
@@ -233,6 +325,7 @@ namespace OfficeConnect.Agent
                         lastCleanup = DateTime.Now;
                         Cleanup(p.KeepDays, "shots");
                         Cleanup(Math.Max(p.KeepDays, 60), "activity");
+                        Cleanup(Math.Max(p.KeepDays, 60), "away");
                     }
                 }
                 catch { }
@@ -242,7 +335,7 @@ namespace OfficeConnect.Agent
 
         void Cleanup(int keepDays, string which)
         {
-            string root = which == "shots" ? dir : Path.Combine(Path.GetDirectoryName(dir), "activity");
+            string root = which == "shots" ? dir : Path.Combine(Path.GetDirectoryName(dir), which);
             string cutoff = DateTime.Now.AddDays(-keepDays).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             if (!Directory.Exists(root)) return;
             foreach (var e in Directory.EnumerateFileSystemEntries(root))
@@ -269,6 +362,54 @@ namespace OfficeConnect.Agent
         {
             if (!DateOk.IsMatch(date ?? "") || !NameOk.IsMatch(name ?? "")) throw new ArgumentException("Bad screenshot name");
             return File.ReadAllBytes(Path.Combine(dir, date, name + ".jpg"));
+        }
+    }
+}
+
+namespace OfficeConnect.Agent
+{
+    static class ImageUtil
+    {
+        /// <summary>A private app was in front: a heavily pixelated copy, so the layout shows but no text can be read.</summary>
+        public static byte[] Blur(byte[] jpg)
+        {
+            try
+            {
+                using (var src = new System.Drawing.Bitmap(new MemoryStream(jpg)))
+                {
+                    int w = Math.Max(1, src.Width / 32), h = Math.Max(1, src.Height / 32);
+                    using (var small = new System.Drawing.Bitmap(w, h))
+                    using (var big = new System.Drawing.Bitmap(src.Width, src.Height))
+                    {
+                        using (var g = System.Drawing.Graphics.FromImage(small))
+                        {
+                            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+                            g.DrawImage(src, 0, 0, w, h);
+                        }
+                        using (var g = System.Drawing.Graphics.FromImage(big))
+                        {
+                            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+                            g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+                            g.DrawImage(small, new System.Drawing.Rectangle(0, 0, src.Width, src.Height));
+                            using (var f = new System.Drawing.Font("Segoe UI", Math.Max(12, src.Width / 40f), System.Drawing.FontStyle.Bold))
+                            using (var back = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(200, 0, 0, 0)))
+                            {
+                                const string text = "Private app – hidden";
+                                var size = g.MeasureString(text, f);
+                                var r = new System.Drawing.RectangleF((src.Width - size.Width) / 2 - 16, (src.Height - size.Height) / 2 - 8, size.Width + 32, size.Height + 16);
+                                g.FillRectangle(back, r);
+                                g.DrawString(text, f, System.Drawing.Brushes.White, r.X + 16, r.Y + 8);
+                            }
+                        }
+                        using (var ms = new MemoryStream())
+                        {
+                            big.Save(ms, System.Drawing.Imaging.ImageFormat.Jpeg);
+                            return ms.ToArray();
+                        }
+                    }
+                }
+            }
+            catch { return new byte[0]; }
         }
     }
 }

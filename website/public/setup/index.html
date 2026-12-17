@@ -82,7 +82,7 @@
 
     <h2 id="employees">2. Tell your employees</h2>
     <p>Before installing, tell everyone in writing. You can use this notice:</p>
-    <div class="notice"><div><p style="margin:0"><i>“Company computers are monitored with OfficeSight to support work, security and data protection. The administrator always sees a small preview of your screen, can view it live at full size, take control to help, send and receive files, see which apps and websites are used and how long the computer is in use, and keep small screenshots for a few days. A black notice shows while your screen is viewed at full size and a red notice while it is controlled. OfficeSight does not record keystrokes or passwords. Please keep personal activities off company computers.”</i></p></div></div>
+    <div class="notice"><div><p style="margin:0"><i>“Company computers are monitored with OfficeSight to support work, security and data protection. The administrator always sees a small preview of your screen, can view it live at full size, take control to help, send and receive files, see which apps and websites are used and how long the computer is in use, and keep small screenshots for a few days. Every time your screen is viewed or controlled is written to an activity log you can open from the OfficeSight icon. OfficeSight does not record keystrokes or passwords. Please keep personal activities off company computers.”</i></p></div></div>
 
     <h2 id="windows">3. Install on each Windows computer</h2>
     <ol>
@@ -145,12 +145,22 @@
     </ol>
     <p class="muted">Nothing changes on the employees' computers, everyone keeps their own internet, and the networks stay separate: the admin computer doesn't join them together. A phone can only be on one Wi-Fi at a time, so the Android admin app sees one network; use a Windows PC or Mac as the admin computer here. Try it with one computer from each network before setting up the whole office.</p>
 
+    <h3 id="away">Use OfficeSight from outside the office (travel, home)</h3>
+    <p>OfficeSight has no cloud server, so it does not open your office to the internet by itself. Choose one of these:</p>
+    <ol>
+      <li><b>Easiest: reach the office admin computer.</b> Leave it on with <b>Settings → Start with Windows</b> turned on (it is by default), install a free remote desktop app such as Chrome Remote Desktop on it, and open it from your phone or laptop wherever you are. You then use the admin app exactly as in the office.</li>
+      <li><b>The admin app on your laptop, through your own private network.</b> Install a private network (VPN) app such as Tailscale or ZeroTier on one office computer that is always on, and turn on its option to share the office network (Tailscale calls it a <i>subnet router</i>). Install the same app on your laptop and sign in to the same account. Then in the admin app on the laptop open <b>Settings → Use from outside the office</b> and type the office network, for example <code>192.168.1.0/24</code>. Office computers appear within a minute; you can also use <b>Add PC</b> with an office computer's address.</li>
+    </ol>
+    <p class="muted">With the second way everything travels encrypted between your own devices; the VPN company sees only that they talk, not the screens. Use a strong office password, and never forward port 47810 on the router to the internet.</p>
+
     <h2 id="use">7. Daily use</h2>
     <ul>
       <li><b>View screen</b> opens a large live view; <b>Control</b> lets you use the mouse and keyboard.</li>
       <li>Right-click a computer (or use its <b>…</b> button) for files, messages, details, websites, lock, restart, wake-up and groups.</li>
       <li><b>Everyone</b> sends a message, locks or unlocks every screen, or wakes up computers that are off.</li>
-      <li><b>Rules</b> blocks apps, websites and USB drives, optionally only in work hours.</li>
+      <li><b>Rules</b> blocks apps, websites and USB drives, optionally only in work hours. It also turns on the “what were you doing?” question for fair idle time and lists apps to blur.</li>
+      <li><b>Attendance</b> shows the month sheet and pay; <b>Rules</b> in that window sets the start time, half day, weekly off and holidays. Double-click an employee to fix a day or set their monthly salary.</li>
+      <li><b>Health</b> shows every PC's disk, antivirus and updates. Right-click a PC → <b>Fix in the background</b> for running apps, services, installed apps and commands; on an offline PC, <b>Why is it offline?</b>.</li>
       <li><b>Scan network</b> in the sidebar lists every device on the network, including computers without OfficeSight.</li>
       <li>Employees put files in the <b>Send to Admin</b> folder on their Desktop; they arrive in your Documents → OfficeSight → Received folder.</li>
     </ul>
@@ -226,7 +236,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© 2026 OfficeSight. Version 1.3.0.</span>
+      <span>© 2026 OfficeSight. Version 1.4.0.</span>
       <span>Works on your office network. Nothing is sent to the cloud.</span>
     </div>
     <div class="wordmark" aria-hidden="true"><canvas></canvas><span>OfficeSight</span></div>

@@ -34,7 +34,12 @@ namespace OfficeConnect.Agent
             menu.Items.Add("Message my administrator…", null, delegate { AskForMessage(false); });
             menu.Items.Add("I need help…", null, delegate { AskForMessage(true); });
             menu.Items.Add(new ToolStripSeparator());
+            var myDay = menu.Items.Add("My day and hours…", null, delegate { ShowMyDay(); });
+            var fix = menu.Items.Add("Ask to fix my time…", null, delegate { ShowFixTime(); });
+            menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("What can my administrator see?", null, delegate { ShowAbout(); });
+            var did = menu.Items.Add("What my administrator did…", null, delegate { ShowAdminActions(); });
+            menu.Opening += delegate { myDay.Visible = fix.Visible = did.Visible = Employee != null; };
             tray.ContextMenuStrip = menu;
             banner = new BannerForm();
         }
@@ -49,14 +54,86 @@ namespace OfficeConnect.Agent
             });
         }
 
-        AboutForm about;
+        Form about;
+
+        /// <summary>Set once the agent has started: the employee's own view of their data.</summary>
+        public EmployeeView Employee;
 
         void ShowAbout()
         {
             if (about != null && !about.IsDisposed) { about.Activate(); return; }
-            about = new AboutForm();
+            var e = Employee;
+            about = e != null ? (Form)new NoticeForm(e, !e.NoticeRead()) : new AboutForm();
             about.Show();
             about.Activate();
+        }
+
+        /// <summary>Shows the notice when the employee hasn't confirmed the version now in force (first start, or rules collect more).</summary>
+        public void ShowNoticeIfChanged()
+        {
+            Ui(delegate
+            {
+                var e = Employee;
+                if (e == null || e.NoticeRead()) return;
+                if (about != null && !about.IsDisposed) about.Close();
+                about = new NoticeForm(e, true);
+                about.Show();
+            });
+        }
+
+        public string NoticeAcknowledged()
+        {
+            var e = Employee;
+            return e != null ? e.NoticeReadAt() : "";
+        }
+
+        Form myDayForm, fixForm, actionsForm;
+
+        void ShowMyDay()
+        {
+            if (Employee == null) return;
+            if (myDayForm != null && !myDayForm.IsDisposed) { myDayForm.Activate(); return; }
+            myDayForm = new MyDayForm(Employee, ShowFixTime);
+            myDayForm.Show();
+            myDayForm.Activate();
+        }
+
+        void ShowFixTime()
+        {
+            if (fixForm != null && !fixForm.IsDisposed) { fixForm.Activate(); return; }
+            fixForm = new FixTimeForm(text =>
+            {
+                var h = OnEmployeeMessage;
+                bool online = h != null && h(text);
+                tray.ShowBalloonTip(5000, Const.Product, online ? "Sent to your administrator for approval."
+                    : "Saved. It reaches your administrator as soon as their app is open.", ToolTipIcon.Info);
+                return online;
+            });
+            fixForm.FormClosed += delegate { fixForm = null; };
+            fixForm.Show();
+            fixForm.Activate();
+        }
+
+        void ShowAdminActions()
+        {
+            if (Employee == null) return;
+            if (actionsForm != null && !actionsForm.IsDisposed) { actionsForm.Activate(); return; }
+            actionsForm = new AdminActionsForm(Employee);
+            actionsForm.Show();
+            actionsForm.Activate();
+        }
+
+        AwayPromptForm awayForm;
+
+        /// <summary>Asks what the employee was doing while away; one question at a time (a newer one replaces it).</summary>
+        public void AskAway(AwayEntry entry, Action<string> answer)
+        {
+            Ui(delegate
+            {
+                if (awayForm != null && !awayForm.IsDisposed) awayForm.Close();
+                awayForm = new AwayPromptForm(entry, answer);
+                awayForm.Show();
+            });
         }
 
         /// <summary>Called with the employee's text when they message the admin.</summary>
@@ -140,24 +217,14 @@ namespace OfficeConnect.Agent
 
         public void SetMode(string newMode)
         {
-            if (newMode == "none")
-            {
-                mode = newMode;
-                if (Visible) Hide();
-                return;
-            }
-            bool control = newMode == "control";
-            var bmp = Render(control);
-            var wa = Screen.PrimaryScreen.WorkingArea;
-            Location = new Point(wa.Left + (wa.Width - bmp.Width) / 2, wa.Top + Sp.X4);
-            if (!Visible) { Show(); }
-            SetFrame(bmp);
-            if (mode == "none" && !Theme.ReduceMotion)
-            {
-                var final = Location;
-                Motion.Tween(Motion.Short, t => { if (!IsDisposed) Push((int)(255 * t), new Point(final.X, final.Y - (int)(UiUtil.S(12) * (1 - t)))); });
-            }
+            // The live on-screen banner is deliberately not shown. Employees are told about monitoring
+            // up front in the notice they read and confirm, the OfficeSight icon stays visible in the
+            // tray, and every view and control session is recorded in the activity log the employee can
+            // open ("What my administrator did"). A banner popping up every few seconds during normal
+            // remote help was distracting. Full-size capture and the audit log are unchanged: they follow
+            // the connection mode, not this banner.
             mode = newMode;
+            if (Visible) Hide();
         }
 
         static Bitmap Render(bool control)

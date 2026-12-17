@@ -13,7 +13,7 @@ namespace OfficeConnect
     {
         public const string Product = "OfficeSight";
         public const string LegacyProduct = "HCL Office Connect";
-        public const string Version = "1.3.0";
+        public const string Version = "1.4.0";
         public const int TcpPort = 47810;
         public const int UdpPort = 47811;
         /// <summary>The admin app listens here for computers on other Wi-Fi networks, which connect out to it.</summary>

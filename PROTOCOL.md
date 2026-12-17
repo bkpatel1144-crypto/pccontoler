@@ -83,10 +83,11 @@ ciphertext = AES-256-CBC-PKCS7(sendEnc, IV, Msg bytes)
 | frame | w (160–3840; at most 640 unless this connection's `mode` is view or control, so a sharp picture always comes with the viewing notice), q (10–95) | `frame`: w, h, idle (s), app, title, signedIn, user, inbox (count), alerts (count, 1.3); body = JPEG |
 | status | | same as frame, no picture, w=h=0 |
 | inbox | | body = lines `HH:mm\ttext`; clears the queue. `[HELP] ` prefix = help request |
-| alerts (1.3) | | body = lines `yyyy-MM-dd HH:mm\tkind\ttext`; clears the queue. kind = `app`, `usb`, `tamper` |
-| info (1.3) | | `info`: platform, os, osBuild, model, cpu, cores, ramMB, diskGB, diskFreeGB, uptimeMin, ips (comma list), macs (comma list), battery (% or -1), user, machine, v |
+| alerts (1.3) | | body = lines `yyyy-MM-dd HH:mm\tkind\ttext`; clears the queue. kind = `app`, `usb`, `tamper`, `health` (1.4) |
+| info (1.3) | | `info`: platform, os, osBuild, model, cpu, cores, ramMB, diskGB, diskFreeGB, uptimeMin, ips (comma list), macs (comma list), battery (% or -1), user, machine, v, ack (1.4: `yyyy-MM-dd HH:mm` the employee read the current monitoring notice, empty if not) |
 | open (1.3) | url (http/https only) | ok; opens in the employee's default browser |
-| report | date `yyyy-MM-dd` | `report`: date, first, last, active, idle, hours (24 comma-separated minutes), user; body = 2 × { int32 n, n × { string name, int32 minutes } } (apps, then sites) |
+| report | date `yyyy-MM-dd` | `report`: date, first, last, active, idle, hours (24 comma-separated minutes), user, offpc (1.4, only when > 0: minutes away from the PC that the employee said were work), away (1.4, only when set: lines `HH:mm\tHH:mm\treason`); body = 2 × { int32 n, n × { string name, int32 minutes } } (apps, then sites) |
+| days (1.4) | from, to (`yyyy-MM-dd`, at most 62 days, not in the future) | `days`; body = UTF-8 lines `date\tfirst\tlast\tactive\tidle\toffpc` (one per day, first/last empty when unused). Used for attendance |
 | shots | date | body = lines `HHmmss` |
 | shot | date, name | body = JPEG |
 | getpolicy | | `policy` (fields below) |
@@ -107,6 +108,19 @@ ciphertext = AES-256-CBC-PKCS7(sendEnc, IV, Msg bytes)
 | dial | token | ok. Callback connections only: the agent opens one more connection to the same admin with that token |
 | bye | retry (10–900 s) | none. Callback connections only: the admin reaches this computer directly, so it waits before calling again |
 | wol | mac, ip | ok. The agent sends Wake-on-LAN on its own network (to wake a computer the admin can't reach) |
+| health (1.4, Windows) | | `health`: diskFreeGB, diskGB, av (name), avOn (1/0/-1), avCurrent (1/0/-1), fw (1/0/-1), reboot, uptimeMin, ram (% used), ramMB, issues (count); body = TSV rows `kind\ttext` (kind = disk, antivirus, firewall, restart, memory) |
+| procs (1.4, Windows) | | `procs`; body = TSV rows `pid\tname\tcpu%\tmemMB\tsession\ttitle` |
+| kill (1.4, Windows) | pid | ok. System processes and OfficeSight itself are refused. Logged; the employee gets a short notice |
+| services (1.4, Windows) | | `services`; body = TSV rows `name\tdisplay\tstatus\tstartType` |
+| svc (1.4, Windows) | name, a = start / stop / restart | ok. The OfficeSight service is refused. Logged; notice |
+| apps (1.4, Windows) | | `apps`; body = TSV rows `name\tversion\tpublisher\tinstallDate\tMB` |
+| run (1.4, Windows) | cmd, t (5–60 s) | `run`: exit, timedOut; body = output (UTF-8, ≤ 256 KB). Runs `cmd.exe /d /c` hidden as the agent's account. Logged; notice |
+
+TSV rows (1.4): fields separated by tab, rows by `\n`; tabs and line breaks inside a field are replaced by spaces.
+Older agents answer the 1.4 requests with an error (`Unknown command`); the admin then falls back (attendance reads
+`report` day by day) or says the PC needs 1.4.
+
+Employee messages starting `[FIX] ` (1.4) are requests to correct a day: `[FIX] yyyy-MM-dd|HH:mm|HH:mm|reason`.
 
 Paths are the agent's own: `C:\Users\…` on Windows, `/Users/…` on Mac. The admin joins remote
 paths with the agent's separator (`paths.sep`, or `/` when the path starts with `/`).
@@ -131,6 +145,10 @@ Mac admin controlling Windows: Command is sent as Ctrl (0x11).
 | hoursOn (1.3) | 1 = app and site blocks apply only in work hours |
 | from, to (1.3) | `HH:mm` |
 | days (1.3) | Comma list, 1 = Monday … 7 = Sunday |
+| askAway (1.4) | Ask the employee what they were doing after N minutes away (5–120). Sent only when on |
+| private (1.4) | Lines of app names or title words whose screenshots and previews are blurred. Sent only when set. Banking and password-manager apps are always blurred |
+
+New fields are only sent when they are not the default, so a 1.3 policy is byte-for-byte the same (Mac test vectors).
 
 ## Computers on other networks (callback)
 

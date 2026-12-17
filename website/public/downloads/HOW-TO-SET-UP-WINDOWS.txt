@@ -1,4 +1,4 @@
-OFFICESIGHT  -  SETUP GUIDE FOR WINDOWS  (version 1.3.0)
+OFFICESIGHT  -  SETUP GUIDE FOR WINDOWS  (version 1.4.0)
 =======================================================
 Full guide with pictures: https://officesight-app.web.app/setup
 
@@ -141,6 +141,28 @@ HOW TO USE (admin app)
    Desktop. Within about 30 seconds it arrives in
    Documents\OfficeSight\Received\<computer name>.
  - Activity log (clock icon): every view, control, lock and file transfer.
+
+
+NEW IN 1.4 - ATTENDANCE, PC HEALTH, FIX TOOLS
+---------------------------------------------
+ATTENDANCE: click Attendance for the month sheet (P present, L late, H half day,
+A absent, W weekly off). Click Rules in that window to set the office start
+time, grace minutes, half day, weekly off and holidays. Double-click an
+employee to fix a day or set their monthly salary; the sheet then shows the
+pay. Export for Excel saves the month.
+Employees can ask to fix their time from the OfficeSight icon; you get a
+window to Approve or Decline.
+
+FAIR IDLE TIME AND PRIVACY: in Rules, turn on "Ask employees what they were
+doing" so meetings and calls count as work, and list apps to blur in
+screenshots (banking and password apps are always blurred).
+
+PC HEALTH: click Health to see disk, antivirus, restart and memory of every
+PC. Right-click a PC > Fix in the background to end a stuck app, restart a
+service (Print Spooler fixes most stuck printers) or run a command.
+Right-click an offline PC > Why is it offline? for a plain-words answer.
+
+AWAY FROM THE OFFICE: Settings > Use from outside the office.
 
 
 IF SOMETHING DOES NOT WORK

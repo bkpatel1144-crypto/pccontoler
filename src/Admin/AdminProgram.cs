@@ -200,6 +200,65 @@ namespace OfficeConnect.Admin
                 var d = Application.OpenForms.OfType<DetailsForm>().FirstOrDefault();
                 if (d != null) { await Save(d, Path.Combine(dir, "17-details-offline-mac.png")); d.Close(); }
             }
+            // 1.4: attendance, health, fix tools.
+            AttendanceForm.Open(form);
+            await Task.Delay(9000);
+            var att = Application.OpenForms.OfType<AttendanceForm>().FirstOrDefault();
+            if (att != null) { await Save(att, Path.Combine(dir, "20-attendance.png")); att.Close(); }
+            if (live != null)
+            {
+                var em = new EmployeeMonthForm(form, live, new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1));
+                em.Show(form);
+                await Task.Delay(4000);
+                await Save(em, Path.Combine(dir, "21-employee-month.png"));
+                var fd = new FixDayForm(form.Attendance, AttendanceBook.KeyOf(live), DateTime.Today.AddDays(-1), null);
+                fd.Show(em);
+                await Task.Delay(600);
+                await Save(fd, Path.Combine(dir, "22-fix-day.png"));
+                fd.Close();
+                em.Close();
+                var pop = new FixRequestPopup(form, live, new AttendanceBook.Request { Employee = "Priya", Date = DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd"), In = "09:40", Out = "18:30", Reason = "PC was off in the morning; I was at the reception desk" });
+                pop.Show();
+                await Task.Delay(600);
+                await Save(pop, Path.Combine(dir, "23-fix-request.png"));
+                pop.Close();
+            }
+            var ar = new AttendanceRulesForm(form.Attendance);
+            ar.Show(form);
+            await Task.Delay(600);
+            await Save(ar, Path.Combine(dir, "24-attendance-rules.png"));
+            ar.Close();
+            HealthForm.Open(form);
+            await Task.Delay(9000);
+            var hf = Application.OpenForms.OfType<HealthForm>().FirstOrDefault();
+            if (hf != null) { await Save(hf, Path.Combine(dir, "25-health.png")); hf.Close(); }
+            if (live != null)
+            {
+                PcToolsForm.Open(form, live, 0);
+                await Task.Delay(5000);
+                var tf = Application.OpenForms.OfType<PcToolsForm>().FirstOrDefault();
+                if (tf != null)
+                {
+                    await Save(tf, Path.Combine(dir, "26-tools-health.png"));
+                    PcToolsForm.Open(form, live, 1);
+                    await Task.Delay(5000);
+                    await Save(tf, Path.Combine(dir, "27-tools-apps.png"));
+                    PcToolsForm.Open(form, live, 2);
+                    await Task.Delay(5000);
+                    await Save(tf, Path.Combine(dir, "28-tools-services.png"));
+                    PcToolsForm.Open(form, live, 4);
+                    await Task.Delay(800);
+                    await Save(tf, Path.Combine(dir, "29-tools-command.png"));
+                    tf.Close();
+                }
+                form.AddAlerts(live, new[] { DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "\thealth\tDisk almost full: 4 GB free of 237 GB" });
+            }
+            var rules2 = new RulesForm(new Policy { AskAwayMinutes = 15, PrivateApps = { "whatsapp", "gmail" } });
+            rules2.Show(form);
+            await Task.Delay(1000);
+            await Save(rules2, Path.Combine(dir, "30-rules-trust.png"));
+            rules2.Close();
+
             var alerts = new AlertsForm(form);
             alerts.Show(form);
             await Task.Delay(800);
