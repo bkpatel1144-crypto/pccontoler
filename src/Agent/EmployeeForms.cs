@@ -38,8 +38,8 @@ namespace OfficeConnect.Agent
             var p = rules();
             var l = new List<string[]>
             {
-                new[] { Ico.View, "Your administrator always sees a small, low-detail preview of this screen. A black notice shows at the top while they view it full size." },
-                new[] { Ico.Control, "They can use the mouse and keyboard to help you, and fix things in the background (close a stuck app, restart a service). A red notice shows while they control the PC, and a message tells you about background fixes." },
+                new[] { Ico.View, "Your administrator always sees a small, low-detail preview of this screen, and can open it full size to see it clearly." },
+                new[] { Ico.Control, "They can use the mouse and keyboard to help you, and fix things in the background (close a stuck app, restart a service). A message tells you when a background fix is running." },
                 new[] { Ico.Clock, "It records which app or website is in front and whether the PC is in use, to make the work report and the attendance sheet." }
             };
             if (p.ShotMinutes > 0)

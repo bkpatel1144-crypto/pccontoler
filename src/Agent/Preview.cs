@@ -53,15 +53,7 @@ namespace OfficeConnect.Agent
             Snap(msg, Path.Combine(dir, "a7-admin-message.png"));
             msg.Dispose();
 
-            var banner = new BannerForm();
-            banner.SetMode("view");
-            Wait(600);
-            SnapRect(banner.Bounds, Path.Combine(dir, "a8-banner-view.png"));
-            banner.SetMode("control");
-            Wait(300);
-            SnapRect(banner.Bounds, Path.Combine(dir, "a9-banner-control.png"));
-            banner.SetMode("none");
-            banner.Dispose();
+            // The view/control banner is no longer shown on the employee screen, so there is nothing to snapshot here.
 
             // 1.4: the employee's own windows (sample data in a temporary folder).
             string tmp = Path.Combine(Path.GetTempPath(), "officesight-preview-" + Guid.NewGuid().ToString("N").Substring(0, 8));

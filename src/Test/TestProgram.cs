@@ -232,7 +232,7 @@ namespace OfficeConnect.Test
                 return "cursor stayed at " + after.X + "," + after.Y;
             });
 
-            Check("Viewing banner shows on employee screen", () => SaveFrame(c, 1600, 70, Path.Combine(outDir, "banner-view.jpg")));
+            Check("Full-size view frame on employee screen", () => SaveFrame(c, 1600, 70, Path.Combine(outDir, "banner-view.jpg")));
 
             Check("Mouse moves in control mode", () =>
             {
@@ -262,7 +262,7 @@ namespace OfficeConnect.Test
                 return "Shift went down and up";
             });
 
-            Check("Control banner shows on employee screen", () => SaveFrame(c, 1600, 70, Path.Combine(outDir, "banner-control.jpg")));
+            Check("Full-size control frame on employee screen", () => SaveFrame(c, 1600, 70, Path.Combine(outDir, "banner-control.jpg")));
             c.Request(new Msg("mode").Set("m", "none"));
 
             Check("Lock screen", () =>

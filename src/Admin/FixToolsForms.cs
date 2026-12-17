@@ -293,7 +293,7 @@ namespace OfficeConnect.Admin
         {
             tab = i;
             gActions.Clear();
-            gActions.AddIcon(Ico.Refresh, "Refresh", delegate { Load(); });
+            gActions.AddIcon(Ico.Refresh, "Refresh", delegate { LoadTab(); });
             switch (i)
             {
                 case 1:
@@ -333,7 +333,7 @@ namespace OfficeConnect.Admin
             }[i];
             if (search.Visible) search.Text = "";
             DoLayout();
-            if (i < 4) Load();
+            if (i < 4) LoadTab();
             else command.Box.Focus();
         }
 
@@ -344,7 +344,7 @@ namespace OfficeConnect.Admin
             return c;
         }
 
-        async void Load()
+        async void LoadTab()
         {
             var c = Client();
             if (c == null) return;
@@ -443,7 +443,7 @@ namespace OfficeConnect.Admin
                 await Task.Run(() => c.Request(new Msg("kill").Set("pid", r[0]), 20000));
                 main.Settings.Log.Write("Ended " + r[1] + " on " + tile.DisplayName);
                 Toast.Show(this, "Ended " + r[1], Status.Success);
-                Load();
+                LoadTab();
             }
             catch (Exception ex) { Ask.Problem(this, "Couldn't end it", ex.Message); }
         }
@@ -461,7 +461,7 @@ namespace OfficeConnect.Admin
                 await Task.Run(() => c.Request(new Msg("svc").Set("name", r[0]).Set("a", action), 70000));
                 main.Settings.Log.Write("Service " + action + ": " + r[1] + " on " + tile.DisplayName);
                 Toast.Show(this, "Done: " + action + " " + r[1], Status.Success);
-                Load();
+                LoadTab();
             }
             catch (Exception ex) { status.Text = ""; Ask.Problem(this, "Couldn't " + action + " " + r[1], ex.Message); }
         }

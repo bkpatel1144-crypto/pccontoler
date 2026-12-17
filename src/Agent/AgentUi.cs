@@ -217,24 +217,14 @@ namespace OfficeConnect.Agent
 
         public void SetMode(string newMode)
         {
-            if (newMode == "none")
-            {
-                mode = newMode;
-                if (Visible) Hide();
-                return;
-            }
-            bool control = newMode == "control";
-            var bmp = Render(control);
-            var wa = Screen.PrimaryScreen.WorkingArea;
-            Location = new Point(wa.Left + (wa.Width - bmp.Width) / 2, wa.Top + Sp.X4);
-            if (!Visible) { Show(); }
-            SetFrame(bmp);
-            if (mode == "none" && !Theme.ReduceMotion)
-            {
-                var final = Location;
-                Motion.Tween(Motion.Short, t => { if (!IsDisposed) Push((int)(255 * t), new Point(final.X, final.Y - (int)(UiUtil.S(12) * (1 - t)))); });
-            }
+            // The live on-screen banner is deliberately not shown. Employees are told about monitoring
+            // up front in the notice they read and confirm, the OfficeSight icon stays visible in the
+            // tray, and every view and control session is recorded in the activity log the employee can
+            // open ("What my administrator did"). A banner popping up every few seconds during normal
+            // remote help was distracting. Full-size capture and the audit log are unchanged: they follow
+            // the connection mode, not this banner.
             mode = newMode;
+            if (Visible) Hide();
         }
 
         static Bitmap Render(bool control)
