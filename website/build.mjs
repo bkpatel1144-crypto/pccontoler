@@ -626,6 +626,7 @@ const downloadButtons = () => `
 const faqs = [
   ["Is OfficeSight free?", "Yes. There is no subscription, no account and no limit on the number of computers."],
   ["Does it work on Mac?", "Yes. Both apps run on Windows 10 and 11 and on macOS 13 Ventura or newer, on Apple silicon and Intel. A Windows admin can watch Macs and a Mac admin can watch Windows PCs."],
+  ["Our office has several Wi-Fi networks from different internet companies. Can one admin see them all?", "Yes. Connect the admin computer to every network at the same time (a network cable, its own Wi-Fi and a USB Wi-Fi adapter, for example) and make sure the routers use different addresses. Computers from every network then appear in the one admin app. See Several Wi-Fi networks in the setup guide."],
   ["Does it work on Android phones?", "Yes, on office phones with Android 8 or newer. You can view the screen, help by tapping and typing, send and collect files, send messages, lock the screen, block apps and websites and see a work report. Android asks the employee to allow screen viewing after every restart, and phones can't be restarted or shut down remotely. The admin app runs on Android too."],
   ["Do the computers need the internet?", "No. OfficeSight works on your office network (Wi-Fi or cable). Screens, files and reports go straight from each computer to the admin app and never through the internet or any cloud server."],
   ["Will employees know?", "Yes, and they should. A small OfficeSight icon is always visible. Your dashboard shows a small, low-detail preview of each screen; a black notice appears while you view a screen full size, and a red notice while you control it. You must tell employees in writing before you install it; the setup guide includes a short notice you can use."],
@@ -1017,7 +1018,14 @@ pages.push({
     <p class="muted">Android allows less than a computer: phones can't be restarted or shut down from the admin app, and screen viewing needs the employee's tap after each restart. The employee can uninstall the app; Lock protection makes Android ask first and the admin app gets an alert when it is turned off. Files the office sends are in Download → OfficeSight → From Admin; to send a file to the office, use <b>Share → Send to my office</b>.</p>
 
     <h2 id="wifi">6. Several Wi-Fi networks (more than one router)</h2>
-    <p>Computers on the same Wi-Fi as the admin app appear by themselves. A computer on a different Wi-Fi can't be reached from the admin computer, so it connects to the admin computer instead. Set it up once:</p>
+    <p>Computers on the same Wi-Fi as the admin app appear by themselves. For more than one Wi-Fi, first check how the routers are connected:</p>
+    <ul>
+      <li><b>One internet connection, extra routers plugged into the main router</b>: follow <a href="#wifi-extra">Extra routers</a> below.</li>
+      <li><b>Separate internet connections</b>, each Wi-Fi with its own plan, often from different companies: follow <a href="#wifi-separate">Separate internet connections</a>.</li>
+    </ul>
+
+    <h3 id="wifi-extra">Extra routers on one internet connection</h3>
+    <p>A computer on a different Wi-Fi can't be reached from the admin computer, so it connects to the admin computer instead. Set it up once:</p>
     <ol>
       <li>Put the admin computer on the <b>main Wi-Fi</b>: the one from the router the internet comes into. Computers on the other routers can reach that one.</li>
       <li>In the admin app open <b>Settings → Computers on other Wi-Fi</b> (Mac: <b>Computers → Computers on Other Wi-Fi</b>). It shows the admin computer's address, for example <code>192.168.29.50</code>. If the firewall asks, click <b>Allow</b>.</li>
@@ -1025,6 +1033,16 @@ pages.push({
       <li>The sidebar gets a <b>Networks</b> section with one entry per Wi-Fi. Right-click a network to name it, like Lab Wi-Fi.</li>
     </ol>
     <p class="muted">Tip: reserve the admin computer's address in the main router so it never changes. Easiest of all: set the extra routers to Access point mode. Then every Wi-Fi is one network and nothing needs typing.</p>
+
+    <h3 id="wifi-separate">Separate internet connections (for example three Wi-Fi networks from three companies)</h3>
+    <p>These networks are not connected to each other, so a computer on one can't reach a computer on another. Instead, connect the <b>admin computer to every network at the same time</b>. The admin app looks for computers on every network the admin computer is on.</p>
+    <ol>
+      <li>Connect the admin computer (Windows or Mac) to each network: one by <b>network cable</b>, one by its <b>built-in Wi-Fi</b>, and one by a <b>USB Wi-Fi adapter</b> (or a USB network adapter and cable). A computer can stay connected to all of them at once.</li>
+      <li>Check that every router uses <b>different addresses</b>. Look at each router's address, for example <code>192.168.1.1</code>, <code>192.168.0.1</code>, <code>192.168.29.1</code>. If two are the same, open one router's settings page and change its LAN address, for example to <code>192.168.10.1</code>. Routers from the same internet company often start with the same address.</li>
+      <li>When Windows asks about a new network, choose <b>Private</b>.</li>
+      <li>Open the admin app. Computers from every network appear within a few seconds, and View screen and Control work as usual. The sidebar shows each network separately: right-click one to name it, like <b>Accounts Wi-Fi</b>.</li>
+    </ol>
+    <p class="muted">Nothing changes on the employees' computers, everyone keeps their own internet, and the networks stay separate: the admin computer doesn't join them together. A phone can only be on one Wi-Fi at a time, so the Android admin app sees one network; use a Windows PC or Mac as the admin computer here. Try it with one computer from each network before setting up the whole office.</p>
 
     <h2 id="use">7. Daily use</h2>
     <ul>
