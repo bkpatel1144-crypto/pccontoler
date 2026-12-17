@@ -12,7 +12,7 @@ android {
         applicationId = "app.officesight.agent"
         minSdk = 26
         targetSdk = 35
-        versionCode = 131
+        versionCode = 132
         versionName = "1.3.0"
     }
 

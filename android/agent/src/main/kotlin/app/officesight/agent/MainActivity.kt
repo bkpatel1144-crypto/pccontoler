@@ -11,8 +11,11 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -45,7 +48,6 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -129,9 +131,19 @@ fun Lens(size: Int = 40) {
 
 class MainActivity : ComponentActivity() {
     private var resumes by mutableIntStateOf(0)
-    private var askedNotifications = false
+    /** Android stops showing its notification question after the employee says no twice; then only Settings can turn it on. */
+    private var notificationsBlocked by mutableStateOf(false)
+    private var notificationsAskedAt = 0L
+    private val ui get() = getSharedPreferences("ui", MODE_PRIVATE)
+    private val handler = Handler(Looper.getMainLooper())
+    private var watching: Runnable? = null
 
-    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { resumes++ }
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        // An answer that comes back at once, without Android showing anything, means the question is blocked.
+        if (!granted && Build.VERSION.SDK_INT >= 33 && SystemClock.uptimeMillis() - notificationsAskedAt < 400 &&
+            !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) notificationsBlocked = true
+        resumes++
+    }
     private val askStorage = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { resumes++ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -142,9 +154,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             OfficeTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    val status by Agent.status.collectAsState()
                     var setUp by remember { mutableStateOf(Agent.isSetUp) }
-                    if (!setUp) SetupScreen(onDone = { setUp = true; Agent.startService(this); askNotificationsIfNeeded() })
-                    else HomeScreen(resumes, actions, onForgotten = { setUp = false })
+                    var guide by remember { mutableStateOf(Agent.isSetUp && !ui.getBoolean("guide_seen", false) && permList(status.projecting).any { !it.done }) }
+                    // Read again each time the app comes back from an Android question or a Settings page.
+                    val perms = remember(resumes, status.projecting, notificationsBlocked) { permList(status.projecting) }
+                    when {
+                        !setUp -> SetupScreen(onDone = { setUp = true; Agent.startService(this); guide = true })
+                        guide -> PermissionGuide(perms, onClose = { guide = false; ui.edit().putBoolean("guide_seen", true).apply() })
+                        else -> HomeScreen(status, perms, onGuide = { guide = true }, appInfo = ::openAppInfo, onForgotten = { setUp = false })
+                    }
                 }
             }
         }
@@ -168,55 +187,117 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        stopWatching()
         resumes++
         if (Agent.isSetUp && Agent.server == null) Agent.startService(this)
     }
 
-    private fun askNotificationsIfNeeded() {
-        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            askedNotifications = true
+    override fun onDestroy() { stopWatching(); super.onDestroy() }
+
+    /** Everything the employee allows, in the order the guide asks. Android's own pop-ups come first, Settings switches last. */
+    private fun permList(projecting: Boolean): List<Perm> {
+        val control = Checks.control(this)
+        val restricted = !control && Checks.restricted(this)
+        return listOf(
+            Perm("notifications", PermIcons.notifications, "Get notices from your office",
+                "Shows that OfficeSight is on, and brings you messages and files from your office.",
+                Checks.notifications(this), popup = Build.VERSION.SDK_INT >= 33 && !notificationsBlocked,
+                hint = "Turn on Allow notifications.", switchLabel = "Allow notifications", ask = ::askNotificationsNow),
+            Perm("viewing", PermIcons.viewing, "Let your office see this screen",
+                "Android asks you to start sharing the screen: tap Start now. A black notice shows while your office watches full size. After the phone restarts, Android asks again.",
+                projecting, popup = true, ask = { startActivity(Intent(this, ProjectionActivity::class.java)) }),
+            Perm("battery", PermIcons.battery, "Keep OfficeSight running",
+                "Stops Android from closing OfficeSight to save battery, so your office can always reach this phone.",
+                Checks.battery(this), popup = true, ask = ::askBattery),
+            Perm("lock", PermIcons.lock, "Lock protection",
+                "Lets your office lock the screen, and tells them if OfficeSight is removed. Tap Activate on the next screen.",
+                Checks.lock(this), popup = true, ask = ::askLock),
+            Perm("files", PermIcons.files, "Files from your office",
+                "Lets your office send you files and collect the ones you choose to share.",
+                Checks.files(this), popup = Build.VERSION.SDK_INT < 30,
+                hint = "Turn on Allow access to manage all files.", switchLabel = "Allow access to manage all files", ask = ::askFiles),
+            Perm("report", PermIcons.report, "Daily work report",
+                "Lets OfficeSight see which app is open, for the work report. It never reads what is inside your apps.",
+                Checks.activity(this), popup = false,
+                hint = "Turn on Permit usage access.", switchLabel = "Permit usage access", ask = ::askUsage),
+            if (restricted) Perm("control", PermIcons.control, "Unlock help and app rules",
+                "Android protects this setting for apps installed from a file. Unlock it once here, then turn it on in the next step.",
+                false, popup = false, hint = "Tap ⋮ at the top right, then Allow restricted settings.", switchLabel = "Allow restricted settings",
+                ask = { openUntil({ !Checks.restricted(this) }, appInfoIntent()) })
+            else Perm("control", PermIcons.control, "Let your office help you",
+                "Lets your office tap and type to help you, with a red notice the whole time, and keeps blocked apps closed.",
+                control, popup = false, hint = "Tap OfficeSight (under Installed or Downloaded apps), then turn on Use OfficeSight.",
+                switchLabel = "Use OfficeSight", ask = ::askControl),
+        )
+    }
+
+    private fun askNotificationsNow() {
+        if (Build.VERSION.SDK_INT >= 33 && !notificationsBlocked) {
+            notificationsAskedAt = SystemClock.uptimeMillis()
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
+        } else openUntil({ Checks.notifications(this) }, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
     }
 
-    /** What each "Turn on" button opens. */
-    private val actions = object : SetupActions {
-        override fun notifications() {
-            // Ask once in the app; after that Android only lets the employee turn it on in Settings.
-            if (Build.VERSION.SDK_INT >= 33 && !askedNotifications &&
-                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            ) { askedNotifications = true; askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }
-            else open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
-        }
-        override fun viewing() { startActivity(Intent(this@MainActivity, ProjectionActivity::class.java)) }
-        override fun control() { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        override fun appInfo() { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
-        override fun files() {
-            if (Build.VERSION.SDK_INT >= 30) {
-                open(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")), Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-            } else askStorage.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE))
-        }
-        override fun activity() { open(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:$packageName")), Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-        override fun lock() {
-            open(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
-                .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(this@MainActivity, AdminReceiver::class.java))
-                .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, getString(R.string.device_admin_description)))
-        }
-        @android.annotation.SuppressLint("BatteryLife")
-        override fun battery() {
-            open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")), Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-        }
+    @android.annotation.SuppressLint("BatteryLife")
+    private fun askBattery() {
+        open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")), Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
     }
 
-    private fun open(vararg intents: Intent) {
+    private fun askLock() {
+        open(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+            .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(this, AdminReceiver::class.java))
+            .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, getString(R.string.device_admin_description)))
+    }
+
+    private fun askFiles() {
+        if (Build.VERSION.SDK_INT >= 30) openUntil({ Checks.files(this) },
+            Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")), Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+        else askStorage.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE))
+    }
+
+    private fun askUsage() {
+        openUntil({ Checks.activity(this) }, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:$packageName")), Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+    }
+
+    private fun askControl() {
+        // OfficeSight's own page in Accessibility where Android allows it, otherwise the Accessibility list.
+        openUntil({ Checks.control(this) },
+            Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS").putExtra(Intent.EXTRA_COMPONENT_NAME, ComponentName(this, ControlService::class.java).flattenToString()),
+            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    }
+
+    private fun appInfoIntent() = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+    private fun openAppInfo() { open(appInfoIntent()) }
+
+    /** Opens a Settings page, then brings OfficeSight back by itself as soon as [granted] is true (gives up after 3 minutes). */
+    private fun openUntil(granted: () -> Boolean, vararg intents: Intent) {
+        stopWatching()
+        if (!open(*intents)) return
+        val until = SystemClock.uptimeMillis() + 180_000
+        val check = object : Runnable {
+            override fun run() {
+                if (granted()) { watching = null; comeBack(); return }
+                if (SystemClock.uptimeMillis() < until) handler.postDelayed(this, 500) else watching = null
+            }
+        }
+        watching = check
+        handler.postDelayed(check, 800)
+    }
+
+    private fun stopWatching() { watching?.let(handler::removeCallbacks); watching = null }
+
+    /** Closes the Settings page (it sits on top of OfficeSight in the same task) and shows OfficeSight again. */
+    private fun comeBack() {
+        try { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
+        catch (_: Exception) {}
+    }
+
+    private fun open(vararg intents: Intent): Boolean {
         for (i in intents) {
-            try { startActivity(i); return } catch (_: Exception) {}
+            try { startActivity(i); return true } catch (_: Exception) {}
         }
+        return false
     }
-}
-
-interface SetupActions {
-    fun notifications(); fun viewing(); fun control(); fun appInfo(); fun files(); fun activity(); fun lock(); fun battery()
 }
 
 // ---------- checks ----------
@@ -236,6 +317,14 @@ object Checks {
         val mode = if (Build.VERSION.SDK_INT >= 29) ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName)
             else ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName)
         return mode == AppOpsManager.MODE_ALLOWED
+    }
+    /** Android 13+ keeps Accessibility locked for apps installed from a file until "Allow restricted settings" is tapped in App info. */
+    fun restricted(ctx: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 33) return false
+        return try {
+            val ops = ctx.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+            ops.unsafeCheckOpNoThrow("android:access_restricted_settings", Process.myUid(), ctx.packageName) == AppOpsManager.MODE_ERRORED
+        } catch (_: Exception) { false }   // not readable on this phone: the home screen still offers the App info button
     }
     fun lock(ctx: Context) = (ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager).isAdminActive(ComponentName(ctx, AdminReceiver::class.java))
     fun battery(ctx: Context) = (ctx.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(ctx.packageName)
@@ -333,9 +422,7 @@ private fun Bullet(text: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(resumes: Int, actions: SetupActions, onForgotten: () -> Unit) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val status by Agent.status.collectAsState()
+fun HomeScreen(status: AgentStatus, perms: List<Perm>, onGuide: () -> Unit, appInfo: () -> Unit, onForgotten: () -> Unit) {
     var page by remember { mutableStateOf("home") }
     val snack = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -359,33 +446,24 @@ fun HomeScreen(resumes: Int, actions: SetupActions, onForgotten: () -> Unit) {
             SettingsScreen(Modifier.padding(pad), onForgotten = onForgotten, show = { scope.launch { snack.showSnackbar(it) } })
             return@Scaffold
         }
-        // Read again each time the app comes back from Android's settings.
-        val checks = remember(resumes, status) {
-            listOf(
-                Step("Notifications", "Shows the \"OfficeSight is on\" notice, messages and files from your office.", Checks.notifications(ctx), actions::notifications),
-                Step("Screen viewing", "Lets your office see this screen. Android asks again after every restart: tap Start now.", status.projecting, actions::viewing, "Allow"),
-                Step("Help and app rules", "In Accessibility, open Installed apps (or Downloaded apps) → OfficeSight → turn on. If Android says the setting is restricted, tap Fix below.", Checks.control(ctx), actions::control),
-                Step("Files", "Lets your office send you files and collect the ones you share.", Checks.files(ctx), actions::files),
-                Step("Work report", "Lets OfficeSight see which app is open, for the daily work report.", Checks.activity(ctx), actions::activity),
-                Step("Lock protection", "Lets your office lock the screen, and tells them if OfficeSight is removed.", Checks.lock(ctx), actions::lock),
-                Step("Keep running", "Stops Android from closing OfficeSight to save battery.", Checks.battery(ctx), actions::battery),
-            )
-        }
-        val missing = checks.count { !it.done }
+        val missing = perms.count { !it.done }
+        val control = perms.first { it.id == "control" }
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             StatusCard(status, missing)
+            if (missing > 0) Button(onClick = onGuide, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Finish setup") }
             Text("Setup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
             Surface(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), color = MaterialTheme.colorScheme.surface) {
                 Column {
-                    checks.forEachIndexed { i, s ->
+                    perms.forEachIndexed { i, p ->
                         if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        StepRow(s)
+                        StepRow(p)
                     }
                 }
             }
-            if (!checks[2].done) {
-                OutlinedButton(onClick = actions::appInfo, modifier = Modifier.fillMaxWidth()) { Text("Fix: allow restricted settings") }
-                Text("On Android 13 and newer: App info → ⋮ (top right) → Allow restricted settings, then turn on Help and app rules again.",
+            // Only when the phone does not say whether Accessibility is locked (the guide handles it when it does).
+            if (!control.done && control.title != "Unlock help and app rules" && Build.VERSION.SDK_INT >= 33) {
+                OutlinedButton(onClick = appInfo, modifier = Modifier.fillMaxWidth()) { Text("Android says the setting is restricted?") }
+                Text("Open App info → ⋮ (top right) → Allow restricted settings, then turn on Let your office help you again.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             AskCard(show = { scope.launch { snack.showSnackbar(it) } })
@@ -396,21 +474,19 @@ fun HomeScreen(resumes: Int, actions: SetupActions, onForgotten: () -> Unit) {
     }
 }
 
-class Step(val title: String, val text: String, val done: Boolean, val action: () -> Unit, val button: String = "Turn on")
-
 @Composable
-private fun StepRow(s: Step) {
+private fun StepRow(p: Perm) {
     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(if (s.done) Icons.Filled.CheckCircle else Icons.Filled.Warning, null,
-            tint = if (s.done) Green else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+        Icon(if (p.done) Icons.Filled.CheckCircle else p.icon, null,
+            tint = if (p.done) Green else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(s.title, fontWeight = FontWeight.Medium)
-            Text(if (s.done) "On" else s.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(p.title, fontWeight = FontWeight.Medium)
+            Text(if (p.done) "On" else p.why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (!s.done) {
+        if (!p.done) {
             Spacer(Modifier.width(8.dp))
-            Button(onClick = s.action, contentPadding = PaddingValues(horizontal = 16.dp)) { Text(s.button) }
+            Button(onClick = p.ask, contentPadding = PaddingValues(horizontal = 16.dp)) { Text(if (p.popup) "Allow" else "Turn on") }
         }
     }
 }
