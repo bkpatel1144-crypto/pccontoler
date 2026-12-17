@@ -80,37 +80,13 @@ final class HelperUI: NSObject {
     }
 
     private func showNotices() {
+        // The floating on-screen banner is intentionally not shown. It popped up during normal remote
+        // help and distracted employees (matching the Windows build). Monitoring stays visible: the
+        // menu-bar icon and its title change while a screen is viewed or controlled, the employee reads
+        // and confirms the monitoring notice, and every session is in the activity log. Full-size
+        // capture follows the connection mode, not this banner.
         for w in notices { w.orderOut(nil) }
         notices.removeAll()
-        guard mode != "none" else { return }
-        let text = mode == "control" ? "Your administrator is controlling this Mac" : "Your administrator is viewing this screen"
-        let color = mode == "control" ? HelperUI.red : HelperUI.ink
-        for screen in NSScreen.screens {
-            let width: CGFloat = 440, height: CGFloat = 34
-            let vf = screen.visibleFrame
-            let frame = NSRect(x: vf.midX - width / 2, y: vf.maxY - height - 8, width: width, height: height)
-            let w = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-            w.level = .screenSaver
-            w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-            w.isOpaque = false
-            w.backgroundColor = .clear
-            w.hasShadow = true
-            w.ignoresMouseEvents = true
-            w.isReleasedWhenClosed = false
-            let pill = NSView(frame: NSRect(x: 0, y: 0, width: width, height: height))
-            pill.wantsLayer = true
-            pill.layer?.backgroundColor = color.cgColor
-            pill.layer?.cornerRadius = height / 2
-            let label = NSTextField(labelWithString: text)
-            label.font = .systemFont(ofSize: 13, weight: .semibold)
-            label.textColor = .white
-            label.alignment = .center
-            label.frame = NSRect(x: 12, y: (height - 18) / 2, width: width - 24, height: 18)
-            pill.addSubview(label)
-            w.contentView = pill
-            w.orderFrontRegardless()
-            notices.append(w)
-        }
     }
 
     // MARK: lock screen
