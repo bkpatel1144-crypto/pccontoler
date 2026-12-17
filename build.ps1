@@ -6,7 +6,7 @@ $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
 
 $refs = '/r:System.dll', '/r:System.Core.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll',
-        '/r:System.ServiceProcess.dll', '/r:System.Security.dll'
+        '/r:System.ServiceProcess.dll', '/r:System.Security.dll', '/r:System.Management.dll'
 $common = Get-ChildItem (Join-Path $root 'src\Common\*.cs') | ForEach-Object FullName
 $icon = Join-Path $root 'assets\OfficeSight.ico'   # made by tools\make-icons.ps1
 $iconArg = @(); if (Test-Path $icon) { $iconArg = @("/win32icon:$icon") }

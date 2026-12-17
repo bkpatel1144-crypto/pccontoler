@@ -291,6 +291,15 @@ namespace OfficeConnect
             return Add(b);
         }
 
+        /// <summary>Removes every button (for toolbars that change with a tab).</summary>
+        public void Clear()
+        {
+            var old = Controls.Cast<Control>().ToList();
+            Controls.Clear();
+            foreach (var c in old) c.Dispose();
+            Relayout();
+        }
+
         public void Relayout()
         {
             int x = Padding.Left;
@@ -743,6 +752,22 @@ namespace OfficeConnect
             Box.BackColor = FieldFill;
         }
         public string Hint { set { Box.AccessibleName = value; } }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
+        string placeholder;
+        /// <summary>Grey text shown while the field is empty (single-line fields).</summary>
+        public string Placeholder
+        {
+            get { return placeholder; }
+            set
+            {
+                bool first = placeholder == null;
+                placeholder = value;
+                if (Box.IsHandleCreated) SendMessage(Box.Handle, 0x1501, (IntPtr)1, placeholder ?? "");
+                else if (first) Box.HandleCreated += delegate { SendMessage(Box.Handle, 0x1501, (IntPtr)1, placeholder ?? ""); };
+            }
+        }
 
         protected override void OnLayout(LayoutEventArgs e)
         {

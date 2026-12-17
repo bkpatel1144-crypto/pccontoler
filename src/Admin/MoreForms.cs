@@ -81,7 +81,8 @@ namespace OfficeConnect.Admin
                 Row("Network address", (info.Get("macs") ?? "").Replace(",", ", ").ToUpperInvariant()),
                 Row("On for", up >= 1440 ? (up / 1440) + " days " + (up % 1440 / 60) + " h" : up >= 60 ? (up / 60) + " h " + (up % 60) + " min" : up + " min"),
                 Row("Battery", bat >= 0 ? bat + "%" : "No battery"),
-                Row("OfficeSight", info.Get("v"))
+                Row("OfficeSight", info.Get("v")),
+                Row("Monitoring notice", string.IsNullOrEmpty(info.Get("ack")) ? (info.Get("v") ?? "").CompareTo("1.4") >= 0 ? "Not read yet" : "" : "Read by the employee on " + info.Get("ack"))
             };
             new DetailsForm(main, tile, list, false).Show(main);
         }
@@ -179,6 +180,11 @@ namespace OfficeConnect.Admin
             list.Columns[1].Width = UiUtil.S(200);
             list.Columns[2].Width = UiUtil.S(400);
             list.ShowItemToolTips = true;
+            list.DoubleClick += delegate
+            {
+                var a = list.SelectedItems.Count == 1 ? list.SelectedItems[0].Tag as AlertItem : null;
+                if (a != null && a.Tile != null && a.Kind == "health") PcToolsForm.Open(main, a.Tile, 0);
+            };
             card.Controls.Add(list);
             Controls.Add(title);
             Controls.Add(status);
@@ -200,10 +206,12 @@ namespace OfficeConnect.Admin
                     ? (when.Date == DateTime.Today ? "Today, " : when.ToString("d MMM, ")) + when.ToString("HH:mm") : a.Time);
                 it.SubItems.Add(a.Computer);
                 it.SubItems.Add(a.Text);
+                it.Tag = a;
+                if (a.Kind == "health") it.ToolTipText = "Double-click to open the PC's health check";
                 list.Items.Add(it);
             }
             list.EndUpdate();
-            status.Text = main.Alerts.Count == 0 ? "Nothing yet. Blocked apps that employees try to open show up here." :
+            status.Text = main.Alerts.Count == 0 ? "Nothing yet. Blocked apps that employees try to open, and PC problems like a full disk or antivirus turned off, show up here." :
                 main.Alerts.Count + " alert" + (main.Alerts.Count == 1 ? "" : "s") + " since this app started. They're also in the activity log.";
             OnResize(EventArgs.Empty);
         }
@@ -229,5 +237,6 @@ namespace OfficeConnect.Admin
     sealed class AlertItem
     {
         public string Time, Computer, Kind, Text;
+        public PcTile Tile;
     }
 }

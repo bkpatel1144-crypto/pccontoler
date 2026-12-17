@@ -15,6 +15,7 @@ namespace OfficeConnect.Admin
     sealed class MainForm : ThemedForm
     {
         public readonly AdminSettings Settings;
+        public readonly AttendanceBook Attendance;
         readonly WashPanel grid;
         readonly Card emptyState;
         readonly Label titleLabel, countLabel;
@@ -22,6 +23,8 @@ namespace OfficeConnect.Admin
         readonly NotifyIcon tray;
         readonly Dictionary<string, PcTile> tiles = new Dictionary<string, PcTile>(StringComparer.OrdinalIgnoreCase);
         readonly DiscoveryClient discovery;
+        public readonly int DiscoveryPort;
+        readonly HashSet<string> addedTargets = new HashSet<string>();
         readonly CallbackServer callbacks;
         readonly Card sideCard, devicesCard;
         readonly ComputerTree tree;
@@ -46,6 +49,8 @@ namespace OfficeConnect.Admin
         public MainForm(AdminSettings settings, int udpPort, IEnumerable<System.Net.IPEndPoint> extraDiscovery, bool startHidden)
         {
             Settings = settings;
+            Attendance = new AttendanceBook(settings.Dir);
+            AwayAccess.Dir = settings.Dir;
             this.startHidden = startHidden;
             Text = Const.Product;
             Size = UiUtil.S(1180, 800);
@@ -74,6 +79,8 @@ namespace OfficeConnect.Admin
             allBtn = gTools.AddButton("Everyone", Ico.People, delegate { allMenu.Show(allBtn, new Point(0, allBtn.Height + Sp.X4)); },
                 "Message, send files to, lock or unlock every online PC");
             gTools.AddButton("Reports", Ico.Chart, delegate { new ReportsForm(this).Show(); }, "Who worked when, and on what");
+            gTools.AddButton("Attendance", Ico.Calendar, delegate { AttendanceForm.Open(this); }, "Monthly attendance, late marks and salary");
+            gTools.AddButton("Health", Ico.Check, delegate { HealthForm.Open(this); }, "Disk, antivirus, updates and hardware of every PC");
             gTools.AddButton("Rules", Ico.Shield, delegate { EditRules(); }, "Block apps, websites and USB drives");
 
             gMore = new GlassGroup();
@@ -96,6 +103,7 @@ namespace OfficeConnect.Admin
             settingsMenu.Items.Add(startItem);
             settingsMenu.Items.Add("Change office password…", null, delegate { ChangePassword(); });
             settingsMenu.Items.Add("Computers on other Wi-Fi…", null, delegate { ShowOtherWifiHelp(); });
+            settingsMenu.Items.Add("Use from outside the office…", null, delegate { AwayAccess.Show(this); });
             settingsMenu.Items.Add("Setup guide", null, delegate { OpenGuide(); });
             settingsMenu.Items.Add(new ToolStripSeparator());
             settingsMenu.Items.Add("Exit (stops files and messages arriving)", null, delegate { ExitApp(); });
@@ -170,7 +178,9 @@ namespace OfficeConnect.Admin
             callbacks = new CallbackServer(this);
             callbacks.Start();
             discovery = new DiscoveryClient(udpPort);
+            DiscoveryPort = udpPort;
             if (extraDiscovery != null) foreach (var ep in extraDiscovery) discovery.AddTarget(ep);
+            AddDiscoveryTargets(AwayAccess.Targets(udpPort));
             discovery.Found += (ip, machine, user, port) =>
             {
                 // Updated agents leave the user name out of discovery replies; keep the one the computer told us.
@@ -753,7 +763,7 @@ namespace OfficeConnect.Admin
             foreach (var line in lines)
             {
                 var p = line.Split('\t');
-                var a = new AlertItem { Time = p[0], Computer = tile.DisplayName, Kind = p.Length > 1 ? p[1] : "", Text = p.Length > 2 ? p[2] : line };
+                var a = new AlertItem { Tile = tile, Time = p[0], Computer = tile.DisplayName, Kind = p.Length > 1 ? p[1] : "", Text = p.Length > 2 ? p[2] : line };
                 Alerts.Add(a);
                 added.Add(a);
                 Settings.Log.Write("Alert from " + tile.DisplayName + ": " + a.Text);
@@ -784,6 +794,15 @@ namespace OfficeConnect.Admin
         public void TileStateChanged()
         {
             try { if (!IsDisposed && IsHandleCreated) BeginInvoke((Action)UpdateCount); } catch { }
+        }
+
+        public void SearchNowPublic() { SearchNow(); }
+
+        /// <summary>Extra addresses to ask each search (office networks reached over a VPN).</summary>
+        public void AddDiscoveryTargets(IEnumerable<System.Net.IPEndPoint> eps)
+        {
+            foreach (var ep in eps)
+                if (addedTargets.Add(ep.ToString())) discovery.AddTarget(ep);
         }
 
         void SearchNow()
@@ -997,6 +1016,13 @@ namespace OfficeConnect.Admin
             if (InvokeRequired) { try { BeginInvoke((Action)(() => ShowEmployeeMessage(tile, time, text))); } catch { } return; }
             Settings.Log.Write("Message from " + tile.DisplayName + " (" + tile.User + "): " + text);
             lastReceivedFolder = null;
+            AttendanceBook.Request req;
+            if (FixRequests.TryAdd(this, tile, text, out req))
+            {
+                tray.ShowBalloonTip(8000, "Request to fix time from " + (tile.User ?? tile.DisplayName), req.Date + ": " + req.In + " to " + req.Out, ToolTipIcon.Info);
+                new FixRequestPopup(this, tile, req).Show();
+                return;
+            }
             bool help = text.StartsWith("[HELP]");
             if (!Watching) tray.ShowBalloonTip(8000, (help ? "Help request from " : "Message from ") + tile.DisplayName, text.Replace("[HELP] ", ""), ToolTipIcon.Info);
             new EmployeeMessagePopup(this, tile, time, text).Show();
@@ -1211,6 +1237,15 @@ namespace OfficeConnect.Admin
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Today's work report", null, delegate { new ReportDetailForm(main, this, DateTime.Today).Show(); });
             menu.Items.Add("Screenshot history", null, delegate { new HistoryForm(main, this).Show(); });
+            var attItem = new ToolStripMenuItem("Attendance this month", null, delegate { new EmployeeMonthForm(main, this, new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1)).Show(main); });
+            menu.Items.Add(attItem);
+            menu.Items.Add(new ToolStripSeparator());
+            var fixItem = new ToolStripMenuItem("Fix in the background…", null, delegate { PcToolsForm.Open(main, this); });
+            var healthItem = new ToolStripMenuItem("Health check", null, delegate { PcToolsForm.Open(main, this, 0); });
+            var whyItem = new ToolStripMenuItem("Why is it offline?", null, delegate { WhyOffline.Show(main, this); });
+            menu.Items.Add(whyItem);
+            menu.Items.Add(healthItem);
+            menu.Items.Add(fixItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Send files…", null, delegate { Transfers.SendFiles(main, this); });
             menu.Items.Add("Browse files", null, delegate { new FileBrowserForm(main, this).Show(); });
@@ -1231,7 +1266,13 @@ namespace OfficeConnect.Admin
             menu.Items.Add(wakeItem);
             menu.Items.Add("Put in a group…", null, delegate { ChooseGroup(); });
             // Phones can't be restarted, shut down or woken from here (Android doesn't allow it without a factory-reset setup).
-            menu.Opening += delegate { wakeItem.Enabled = !IsOnline; wakeItem.Visible = !IsAndroidPc; power.Visible = !IsAndroidPc; };
+            menu.Opening += delegate
+            {
+                wakeItem.Enabled = !IsOnline; wakeItem.Visible = !IsAndroidPc; power.Visible = !IsAndroidPc;
+                bool win = !IsAndroidPc && !IsMacPc;
+                whyItem.Visible = !IsOnline;
+                fixItem.Visible = healthItem.Visible = win && IsOnline;
+            };
             menu.Items.Add("Remove from list…", null, delegate { main.RemoveTile(this); });
 
             view.Click += delegate { OpenViewer(false); };
@@ -1450,12 +1491,15 @@ namespace OfficeConnect.Admin
         }
 
         string lastState;
+        /// <summary>What the status chip says, like Online or Wrong password.</summary>
+        public string StateText = "";
 
         void SetState(Status status, string chipText, string subText, string doingText, string thumbGlyph = null, string thumbText = null)
         {
             string key = status + "|" + chipText + "|" + subText + "|" + doingText + "|" + thumbText;
             if (key == lastState) return;
             lastState = key;
+            StateText = chipText;
             treeStatus = status;
             Ui(() =>
             {

@@ -45,6 +45,8 @@ namespace OfficeConnect.Agent
 
         /// <summary>Called with (kind, text) when something the admin should know about happens, e.g. a blocked app was closed.</summary>
         public Action<string, string> OnAlert;
+        /// <summary>Called after the admin saves new rules (the employee's notice may need showing again).</summary>
+        public Action OnChanged;
         bool blocksWereActive = true;
 
         public void Start()
@@ -65,6 +67,8 @@ namespace OfficeConnect.Agent
             }
             audit.Write("Office rules updated: " + p.BlockedApps.Count + " blocked apps, " + p.BlockedSites.Count +
                         " blocked websites, USB drives " + (p.BlockUsb ? "blocked" : "allowed") + ", screenshots every " + p.ShotMinutes + " min");
+            var changed = OnChanged;
+            if (changed != null) try { changed(); } catch { }
         }
 
         void AppLoop()

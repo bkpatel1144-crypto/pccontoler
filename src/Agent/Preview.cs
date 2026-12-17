@@ -63,6 +63,32 @@ namespace OfficeConnect.Agent
             banner.SetMode("none");
             banner.Dispose();
 
+            // 1.4: the employee's own windows (sample data in a temporary folder).
+            string tmp = Path.Combine(Path.GetTempPath(), "officesight-preview-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            var act = new Directory_(tmp);
+            var view = new EmployeeView(act.Tracker, () => new Policy { ShotMinutes = 10, KeepDays = 14, AskAwayMinutes = 15, BlockedApps = { "steam" }, PrivateApps = { "whatsapp" } }, Path.Combine(tmp, "audit.log"), tmp);
+            var notice = new NoticeForm(view, true);
+            notice.Show();
+            Snap(notice, Path.Combine(dir, "c1-notice.png"));
+            notice.Dispose();
+            var away = new AwayPromptForm(new AwayEntry { From = "11:05", To = "11:48" }, r => { });
+            away.Show();
+            Snap(away, Path.Combine(dir, "c2-away-question.png"));
+            away.Dispose();
+            var myDay = new MyDayForm(view, () => { });
+            myDay.Show();
+            Snap(myDay, Path.Combine(dir, "c3-my-day.png"));
+            myDay.Dispose();
+            var fix = new FixTimeForm(t => true);
+            fix.Show();
+            Snap(fix, Path.Combine(dir, "c4-fix-time.png"));
+            fix.Dispose();
+            var actions = new AdminActionsForm(view);
+            actions.Show();
+            Snap(actions, Path.Combine(dir, "c5-admin-actions.png"));
+            actions.Dispose();
+            try { Directory.Delete(tmp, true); } catch { }
+
             var screen = Screen.PrimaryScreen;
             var lockForm = new LockForm(screen, true);
             lockForm.Show();
@@ -71,6 +97,37 @@ namespace OfficeConnect.Agent
             lockForm.AllowClose = true;
             lockForm.Close();
             return 0;
+        }
+
+        /// <summary>A few days of made-up activity so the windows show real numbers.</summary>
+        sealed class Directory_
+        {
+            public readonly ActivityTracker Tracker;
+            public Directory_(string tmp)
+            {
+                Directory.CreateDirectory(Path.Combine(tmp, "activity"));
+                Directory.CreateDirectory(Path.Combine(tmp, "away"));
+                var rnd = new Random(7);
+                for (int d = 0; d < 7; d++)
+                {
+                    var day = DateTime.Today.AddDays(-d);
+                    if (day.DayOfWeek == DayOfWeek.Sunday) continue;
+                    var sb = new System.Text.StringBuilder();
+                    int start = 9 * 60 + 50 + rnd.Next(-15, 35), end = d == 0 ? Math.Min(start + 300, DateTime.Now.Hour * 60 + DateTime.Now.Minute) : 18 * 60 + rnd.Next(0, 50);
+                    for (int m = start; m < end; m++)
+                    {
+                        bool idle = rnd.Next(10) == 0 || (m >= 13 * 60 + 30 && m < 14 * 60);
+                        string app = m % 7 == 0 ? "chrome\tGmail" : m % 3 == 0 ? "excel\tPatients.xlsx" : "tally\tTally Prime";
+                        sb.Append((m / 60).ToString("00") + ":" + (m % 60).ToString("00") + "\t" + (idle ? "i" : "a") + "\t" + app + "\n");
+                    }
+                    File.WriteAllText(Path.Combine(tmp, "activity", day.ToString("yyyy-MM-dd") + ".tsv"), sb.ToString());
+                    if (d == 0 || d == 2)
+                        File.WriteAllText(Path.Combine(tmp, "away", day.ToString("yyyy-MM-dd") + ".tsv"), "11:05\t11:48\tmeeting\n15:10\t15:30\tcall\n");
+                }
+                File.WriteAllText(Path.Combine(tmp, "audit.log"), DateTime.Now.AddHours(-2).ToString("yyyy-MM-dd HH:mm:ss") + "  Admin viewed the screen (192.168.1.10)\n" +
+                    DateTime.Now.AddHours(-1).ToString("yyyy-MM-dd HH:mm:ss") + "  Admin ran a command: ipconfig /all\n" + DateTime.Now.AddDays(-1).ToString("yyyy-MM-dd HH:mm:ss") + "  Rules changed by admin\n");
+                Tracker = new ActivityTracker(tmp, () => true);
+            }
         }
 
         static void Wait(int ms)

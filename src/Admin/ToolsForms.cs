@@ -20,6 +20,9 @@ namespace OfficeConnect.Admin
         readonly Toggle hoursOn;
         readonly TextField fromBox, toBox;
         readonly GButton[] dayButtons;
+        readonly Toggle askAway;
+        readonly Stepper awayMin;
+        readonly TextField privateApps;
         public Policy Result { get; private set; }
 
         public RulesForm(Policy current) : base("Office rules", 860)
@@ -137,7 +140,39 @@ namespace OfficeConnect.Admin
             hoursOn.CheckedChanged += delegate { sync(); };
             sync();
             more.Height = y + th + Sp.X16;
-            AddControl(more, Sp.X16);
+            AddControl(more, Sp.X12);
+
+            // Fair attendance and privacy (1.4)
+            var fair = new Card { Tone = CardTone.Section, Radius = Shape.Section, Padding = new Padding(Sp.X16), Width = ContentWidth };
+            y = Sp.X16;
+            askAway = new Toggle { Text = "Ask employees what they were doing after", Checked = current.AskAwayMinutes > 0 };
+            askAway.Bounds = new Rectangle(x, y + (rowH - UiUtil.S(32)) / 2, TextRenderer.MeasureText(askAway.Text, Theme.Body).Width + UiUtil.S(64), UiUtil.S(32));
+            awayMin = new Stepper(5, 120, current.AskAwayMinutes > 0 ? current.AskAwayMinutes : 15) { AccessibleName = "Minutes away before asking" };
+            awayMin.Location = new Point(askAway.Right + Sp.X8 - m, y - m);
+            var awayLab = lab("min away", true);
+            fair.Controls.Add(askAway);
+            fair.Controls.Add(awayMin);
+            fair.Controls.Add(awayLab);
+            fair.PerformLayout();
+            awayLab.Location = new Point(awayMin.Right - m + Sp.X8, y + (rowH - awayLab.Height) / 2);
+            y += rowH + Sp.X4;
+            string awayHint = "Meetings, phone calls and work away from the PC then count as working time in Attendance, instead of idle.";
+            int ah = TextRenderer.MeasureText(awayHint, Theme.Label, new Size(w - UiUtil.S(52), 0), TextFormatFlags.WordBreak).Height;
+            fair.Controls.Add(new Label { Text = awayHint, Font = Theme.Label, Tag = "muted", AutoSize = false, Bounds = new Rectangle(x + UiUtil.S(52), y, w - UiUtil.S(52), ah + UiUtil.S(2)) });
+            y += ah + Sp.X16;
+            askAway.CheckedChanged += delegate { awayMin.Enabled = askAway.Checked; };
+            awayMin.Enabled = askAway.Checked;
+            fair.Controls.Add(new Label { Text = "Private apps, blurred in screenshots and the small preview", Font = Theme.BodyStrong, AutoSize = false, Bounds = new Rectangle(x, y, w, UiUtil.S(22)) });
+            y += UiUtil.S(24);
+            privateApps = new TextField(false) { Text = string.Join(", ", current.PrivateApps), Bounds = new Rectangle(x, y, w, Shape.ControlHeight) };
+            privateApps.AccessibleName = "Private apps";
+            privateApps.Box.AccessibleName = "Private apps or words in the window title, separated by commas";
+            fair.Controls.Add(privateApps);
+            y += Shape.ControlHeight + Sp.X4;
+            fair.Controls.Add(new Label { Text = "App names or words in the window title, separated by commas (like whatsapp, gmail). Banking and password apps are always blurred.", Font = Theme.Label, Tag = "muted", AutoSize = false, Bounds = new Rectangle(x, y, w, UiUtil.S(36)) });
+            y += UiUtil.S(36) + Sp.X8;
+            fair.Height = y;
+            AddControl(fair, Sp.X16);
 
             AddAction("Save rules", ButtonKind.Tinted, DialogResult.None, delegate
             {
@@ -165,12 +200,29 @@ namespace OfficeConnect.Admin
                     HoursOn = parsed.HoursOn,
                     From = parsed.From,
                     To = parsed.To,
-                    Days = days.Count > 0 ? days : current.Days
+                    Days = days.Count > 0 ? days : current.Days,
+                    AskAwayMinutes = askAway.Checked ? awayMin.Value : 0,
+                    PrivateApps = Policy.SplitWords(privateApps.Text)
                 };
                 DialogResult = DialogResult.OK;
             });
             AddAction("Cancel", ButtonKind.Tonal, DialogResult.Cancel);
             AcceptButton = null; // Enter adds a new line in the lists
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            // Small laptop screens (768 px high): scroll instead of running off the bottom.
+            var wa = Screen.FromControl(this).WorkingArea;
+            if (Height > wa.Height)
+            {
+                int chrome = Height - ClientSize.Height;
+                AutoScroll = true;
+                AutoScrollMinSize = new Size(0, ClientSize.Height);
+                ClientSize = new Size(ClientSize.Width + SystemInformation.VerticalScrollBarWidth, wa.Height - chrome);
+                Top = wa.Top;
+            }
         }
 
         Card Section(string title, string hint, TextField field, string[] quickNames, string[][] quickItems, int width)

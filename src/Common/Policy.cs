@@ -20,8 +20,24 @@ namespace OfficeConnect
         public bool HoursOn;          // app and website blocks apply only in work hours
         public string From = "09:00", To = "18:00";
         public List<int> Days = new List<int> { 1, 2, 3, 4, 5, 6 };   // 1 = Monday ... 7 = Sunday
+        // 1.4: ask the employee why the PC was idle after this many minutes (0 = don't ask)
+        public int AskAwayMinutes;
+        // 1.4: apps or words in the window title whose screen is blurred in screenshots and the small preview
+        public List<string> PrivateApps = new List<string>();
+
+        /// <summary>Always blurred, on top of the admin's list: banking and password apps.</summary>
+        public static readonly string[] DefaultPrivate = { "bank", "keepass", "1password", "bitwarden", "lastpass" };
 
         public Msg ToMsg(string op)
+        {
+            var m = BaseMsg(op);
+            // Only sent when set, so older apps and the shared test bytes see exactly the 1.3 rules.
+            if (AskAwayMinutes > 0) m.Set("askAway", AskAwayMinutes);
+            if (PrivateApps.Count > 0) m.Set("private", string.Join("\n", PrivateApps));
+            return m;
+        }
+
+        Msg BaseMsg(string op)
         {
             return new Msg(op)
                 .Set("apps", string.Join("\n", BlockedApps))
@@ -52,7 +68,27 @@ namespace OfficeConnect
                 p.Days = m.Get("days").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
                     .Select(s => { int d; return int.TryParse(s.Trim(), out d) ? d : 0; })
                     .Where(d => d >= 1 && d <= 7).Distinct().OrderBy(d => d).ToList();
+            p.AskAwayMinutes = Math.Max(0, Math.Min(120, m.GetInt("askAway", 0)));
+            if (p.AskAwayMinutes > 0 && p.AskAwayMinutes < 5) p.AskAwayMinutes = 5;
+            p.PrivateApps = SplitWords(m.Get("private"));
             return p;
+        }
+
+        /// <summary>Lines of app names or title words, lowercase, at most 50.</summary>
+        public static List<string> SplitWords(string text)
+        {
+            return (text ?? "").Split(new[] { '\n', '\r', ',' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(a => a.Trim().ToLowerInvariant()).Select(a => a.EndsWith(".exe") ? a.Substring(0, a.Length - 4) : a)
+                .Where(a => a.Length >= 3 && a.Length <= 60).Distinct().Take(50).ToList();
+        }
+
+        /// <summary>True when the app or window title in front is on the private list.</summary>
+        public bool IsPrivate(string app, string title)
+        {
+            string a = (app ?? "").ToLowerInvariant(), t = (title ?? "").ToLowerInvariant();
+            foreach (var w in PrivateApps.Concat(DefaultPrivate))
+                if (a == w || t.Contains(w)) return true;
+            return false;
         }
 
         static string CleanTime(string s, string def)
@@ -174,12 +210,17 @@ namespace OfficeConnect
         public int[] Hours = new int[24];      // active minutes per hour
         public List<KeyValuePair<string, int>> Apps = new List<KeyValuePair<string, int>>();
         public List<KeyValuePair<string, int>> Sites = new List<KeyValuePair<string, int>>();
+        // 1.4: time away from the PC and why (only when the employee was asked)
+        public int OffPcMinutes;
+        public List<AwayEntry> Away = new List<AwayEntry>();
 
         public Msg ToMsg()
         {
             var m = new Msg("report").Set("date", Date).Set("first", First).Set("last", Last)
                 .Set("active", ActiveMinutes).Set("idle", IdleMinutes)
                 .Set("hours", string.Join(",", Hours.Select(h => h.ToString(CultureInfo.InvariantCulture))));
+            if (OffPcMinutes > 0) m.Set("offpc", OffPcMinutes);
+            if (Away.Count > 0) m.Set("away", string.Join("\n", Away.Select(a => a.ToLine())));
             using (var ms = new MemoryStream())
             using (var w = new BinaryWriter(ms, Encoding.UTF8))
             {
@@ -202,8 +243,14 @@ namespace OfficeConnect
                 First = m.Get("first") ?? "",
                 Last = m.Get("last") ?? "",
                 ActiveMinutes = m.GetInt("active", 0),
-                IdleMinutes = m.GetInt("idle", 0)
+                IdleMinutes = m.GetInt("idle", 0),
+                OffPcMinutes = m.GetInt("offpc", 0)
             };
+            foreach (var line in (m.Get("away") ?? "").Split('\n'))
+            {
+                var a = AwayEntry.FromLine(line);
+                if (a != null) r.Away.Add(a);
+            }
             var hours = (m.Get("hours") ?? "").Split(',');
             for (int i = 0; i < 24 && i < hours.Length; i++) int.TryParse(hours[i], out r.Hours[i]);
             if (m.Body.Length > 0)

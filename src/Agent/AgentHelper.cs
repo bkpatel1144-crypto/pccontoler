@@ -79,13 +79,19 @@ namespace OfficeConnect.Agent
             rules.OnAlert = Alert;
             rules.Start();
             activity = new ActivityTracker(dataDir, () => User().SignedIn);
+            activity.Rules = () => rules.Current;
+            activity.AskReason = (entry, answer) => ui.AskAway(entry, answer);
             activity.Start();
+            ui.Employee = new EmployeeView(activity, () => rules.Current, audit.FilePath, dataDir);
+            if (machineWide) ui.ShowNoticeIfChanged();
+            rules.OnChanged = () => { if (machineWide) ui.ShowNoticeIfChanged(); };
             shots = new ScreenshotHistory(dataDir, () => rules.Current, () => User().SignedIn, activity);
             shots.Start();
             StartThread(ListenLoop, "listen");
             StartThread(DiscoveryLoop, "discovery");
             StartThread(CallbackLoop, "callback");
             StartThread(Housekeeping, "housekeeping");
+            StartThread(() => PcHealth.Monitor(Alert), "health");
             Application.Run(ui.Context);
         }
 
@@ -405,6 +411,13 @@ namespace OfficeConnect.Agent
                             ? ScreenGrabber.Capture(Clamp(m.GetInt("w", 1600), 160, maxW), Clamp(m.GetInt("q", 60), 10, 95), out w, out h)
                             : new byte[0];
                         string title = activity.CurrentTitle ?? "";
+                        // A private app (banking, passwords, the admin's list) in front: the small preview is blurred and
+                        // its window title hidden. Full view still shows it, with the black notice on the employee's screen.
+                        if (rules.Current.IsPrivate(activity.CurrentApp, title) && !ViewingNoticeShown(connId))
+                        {
+                            if (jpg.Length > 0) { var b = ImageUtil.Blur(jpg); if (b.Length > 0) jpg = b; }
+                            title = "Private app";
+                        }
                         if (title.Length > 150) title = title.Substring(0, 150);
                         int waiting;
                         lock (inbox) waiting = inbox.Count;
@@ -443,7 +456,51 @@ namespace OfficeConnect.Agent
                     }
 
                 case "info":
-                    return Inventory.Build(User().DisplayName);
+                    return Inventory.Build(User().DisplayName).Set("ack", ui.NoticeAcknowledged());
+
+                case "days":
+                    {
+                        string from = m.Get("from") ?? "", to = m.Get("to") ?? "";
+                        if (!DateOk.IsMatch(from) || !DateOk.IsMatch(to)) throw new ArgumentException("Bad date");
+                        return new Msg("days") { Body = WorkDay.Encode(activity.BuildDays(from, to)) };
+                    }
+
+                case "health":
+                    return PcHealth.Check();
+
+                case "procs":
+                    return FixTools.Processes();
+
+                case "kill":
+                    {
+                        string name = FixTools.Kill(m.GetInt("pid", -1));
+                        audit.Write("Admin closed the app " + name + " (" + ip + ")");
+                        ui.Balloon(Const.Product, "Your administrator closed " + ActivityTracker.FriendlyApp(name) + " on this PC.");
+                        return new Msg("ok").Set("name", name);
+                    }
+
+                case "services":
+                    return FixTools.Services();
+
+                case "svc":
+                    {
+                        string a = m.Get("a") ?? "";
+                        string name = FixTools.Service(m.Get("name") ?? "", a);
+                        audit.Write("Admin did " + a + " on the Windows service " + name + " (" + ip + ")");
+                        ui.Balloon(Const.Product, "Your administrator is fixing something in the background (" + a + " " + name + ").");
+                        return new Msg("ok").Set("name", name);
+                    }
+
+                case "apps":
+                    return FixTools.InstalledApps();
+
+                case "run":
+                    {
+                        string cmd = m.Get("cmd") ?? "";
+                        audit.Write("Admin ran a command: " + (cmd.Length > 300 ? cmd.Substring(0, 300) + "…" : cmd) + " (" + ip + ")");
+                        ui.Balloon(Const.Product, "Your administrator is fixing something in the background. You can keep working.");
+                        return FixTools.Run(cmd, m.GetInt("t", 60));
+                    }
 
                 case "open":
                     {

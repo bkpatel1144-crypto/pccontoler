@@ -590,6 +590,107 @@ namespace OfficeConnect.Test
                 return "sent; bad address refused";
             });
 
+            // ---------- 1.4: attendance, trust, health, fix tools ----------
+            Check("Days for attendance (month request)", () =>
+            {
+                string from = DateTime.Today.AddDays(-2).ToString("yyyy-MM-dd"), to = DateTime.Today.ToString("yyyy-MM-dd");
+                var days = WorkDay.Decode(c.Request(new Msg("days").Set("from", from).Set("to", to)).Body);
+                if (days.Count != 3 || days[0].Date != from || days[2].Date != to) throw new Exception(days.Count + " days");
+                int refused = 0;
+                try { c.Request(new Msg("days").Set("from", "2020-01-01").Set("to", to)); } catch (RemoteException) { refused++; }
+                try { c.Request(new Msg("days").Set("from", "..\\x").Set("to", to)); } catch (RemoteException) { refused++; }
+                if (refused != 2) throw new Exception("bad ranges accepted");
+                var t = days[2];
+                return "today " + (t.Used ? t.First + "–" + t.Last + ", " + t.Active + " min active" : "not used yet") + "; long/bad ranges refused";
+            });
+
+            Check("Day lines and fix requests round trip", () =>
+            {
+                var d = new WorkDay { Date = "2026-12-14", First = "09:58", Last = "18:31", Active = 420, Idle = 50, OffPc = 35 };
+                var back = WorkDay.Decode(WorkDay.Encode(new List<WorkDay> { d }))[0];
+                if (back.ToLine() != d.ToLine()) throw new Exception(back.ToLine());
+                string line = FixRequest.Format("2026-12-14", "09:30", "18:30", "Forgot | to switch on\n PC");
+                string date, a, b, why;
+                if (!FixRequest.TryParse(line, out date, out a, out b, out why) || date != "2026-12-14" || a != "09:30" || b != "18:30" || why.Contains("|") || why.Contains("\n"))
+                    throw new Exception(line);
+                if (FixRequest.TryParse("[FIX] 2026-13-40|25:00|1:00|x", out date, out a, out b, out why)) throw new Exception("bad request accepted");
+                var away = AwayEntry.FromLine(new AwayEntry { From = "11:00", To = "11:40", Reason = AwayReasons.Meeting }.ToLine());
+                if (away.Minutes != 40 || !AwayReasons.CountsAsWork(away.Reason)) throw new Exception("away");
+                return line;
+            });
+
+            Check("Rules: away question and private apps", () =>
+            {
+                var plain = new Policy { Version = 60 }.ToMsg("setpolicy");
+                if (plain.Get("askAway") != null || plain.Get("private") != null) throw new Exception("new fields sent when off (Mac vectors would change)");
+                var p = new Policy { Version = 61, AskAwayMinutes = 20, PrivateApps = Policy.SplitWords("WhatsApp, gmail") };
+                c.Request(p.ToMsg("setpolicy"));
+                var back = Policy.FromMsg(c.Request(new Msg("getpolicy")));
+                if (back.AskAwayMinutes != 20 || !back.PrivateApps.Contains("whatsapp") || !back.PrivateApps.Contains("gmail")) throw new Exception("not kept");
+                if (!back.IsPrivate("chrome", "Inbox - Gmail") || !back.IsPrivate("keepass", "") || back.IsPrivate("excel", "Book1")) throw new Exception("IsPrivate");
+                c.Request(new Policy { Version = 62 }.ToMsg("setpolicy"));
+                return "kept and matched; nothing extra sent when off";
+            });
+
+            Check("Monitoring notice acknowledgement in PC details", () =>
+            {
+                var i = c.Request(new Msg("info"));
+                return "ack=" + (string.IsNullOrEmpty(i.Get("ack")) ? "(not read; test mode)" : i.Get("ack"));
+            });
+
+            Check("Health check", () =>
+            {
+                var h = c.Request(new Msg("health"), 30000);
+                if (h.GetLong("diskGB", 0) <= 0 || h.GetInt("ram", -1) < 0) throw new Exception("missing numbers");
+                var issues = Tsv.Decode(h.Body);
+                return "disk " + h.GetLong("diskFreeGB", 0) + "/" + h.GetLong("diskGB", 0) + " GB, AV " + (h.Get("av") ?? "?") + " on=" + h.GetInt("avOn", -1) +
+                       ", firewall " + h.GetInt("fw", -1) + ", restart " + h.GetBool("reboot") + ", RAM " + h.GetInt("ram", -1) + "%, " + issues.Count + " issue(s)" +
+                       (issues.Count > 0 ? ": " + string.Join("; ", issues.Select(x => x[0])) : "");
+            });
+
+            Check("Running apps and End task", () =>
+            {
+                var ping = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ping", "-n 60 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false });
+                try
+                {
+                    var rows = Tsv.Decode(c.Request(new Msg("procs"), 30000).Body);
+                    if (!rows.Any(r => r[0] == ping.Id.ToString())) throw new Exception("ping not listed (" + rows.Count + " rows)");
+                    var csrss = rows.FirstOrDefault(r => r[1].Equals("csrss", StringComparison.OrdinalIgnoreCase));
+                    if (csrss != null)
+                    {
+                        bool refused = false;
+                        try { c.Request(new Msg("kill").Set("pid", csrss[0])); } catch (RemoteException) { refused = true; }
+                        if (!refused) throw new Exception("system process not protected");
+                    }
+                    c.Request(new Msg("kill").Set("pid", ping.Id));
+                    if (!ping.WaitForExit(5000)) throw new Exception("still running");
+                    return rows.Count + " processes; ended ping; system processes protected";
+                }
+                finally { try { if (!ping.HasExited) ping.Kill(); } catch { } }
+            });
+
+            Check("Services and installed apps", () =>
+            {
+                var svcs = Tsv.Decode(c.Request(new Msg("services"), 30000).Body);
+                if (!svcs.Any(s => s[0].Equals("Spooler", StringComparison.OrdinalIgnoreCase) || s[0].Equals("Dnscache", StringComparison.OrdinalIgnoreCase))) throw new Exception("no common service in " + svcs.Count);
+                bool refused = false;
+                try { c.Request(new Msg("svc").Set("name", "OfficeSightAgent").Set("a", "stop")); } catch (RemoteException) { refused = true; }
+                if (!refused) throw new Exception("own service not protected");
+                var apps = Tsv.Decode(c.Request(new Msg("apps"), 30000).Body);
+                if (apps.Count == 0) throw new Exception("no apps");
+                return svcs.Count + " services, " + apps.Count + " installed apps; own service protected";
+            });
+
+            Check("Run a command in the background", () =>
+            {
+                var r = c.Request(new Msg("run").Set("cmd", "echo officesight-ok& exit /b 3").Set("t", 10), 30000);
+                string text = Encoding.UTF8.GetString(r.Body);
+                if (!text.Contains("officesight-ok") || r.GetInt("exit", 0) != 3) throw new Exception("exit " + r.GetInt("exit", 0) + ": " + text);
+                var t = c.Request(new Msg("run").Set("cmd", "ping -n 30 127.0.0.1").Set("t", 5), 30000);
+                if (!t.GetBool("timedOut")) throw new Exception("timeout not applied");
+                return "output and exit code back; 5 s limit stops long commands";
+            });
+
             Check("Network scan", () =>
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
