@@ -10,6 +10,10 @@ public enum Const {
     public static let maxFrame = 32 * 1024 * 1024
     public static let maxHandshakeFrame = 64 * 1024
     public static let chunkSize = 1024 * 1024
+    /// Widest screen picture an agent sends while no viewing notice is showing (the admin's small preview).
+    public static let previewMaxWidth = 640
+    /// Shortest office password accepted for a new password (older 8-character ones still work).
+    public static let minNewPasswordLength = 12
     public static let website = "https://officesight-app.web.app"
     public static let fromAdminFolder = "From Admin"
     public static let outboxFolder = "Send to Admin"

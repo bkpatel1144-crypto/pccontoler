@@ -6,6 +6,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -29,6 +30,7 @@ namespace OfficeConnect.Agent
         UserContext user;
 
         readonly Dictionary<int, string> modes = new Dictionary<int, string>();
+        readonly ConnectionGuard guard = new ConnectionGuard();
         int connCounter;
         int openConnections;
         int adminConnections;
@@ -190,13 +192,21 @@ namespace OfficeConnect.Agent
                     while (true)
                     {
                         TcpClient c = listener.AcceptTcpClient();
-                        if (Interlocked.Increment(ref openConnections) > 40)
+                        string from = "?";
+                        try { from = ((IPEndPoint)c.Client.RemoteEndPoint).Address.ToString(); } catch { }
+                        if (!guard.TryEnter(from))
                         {
-                            Interlocked.Decrement(ref openConnections);
                             c.Close();
                             continue;
                         }
-                        var t = new Thread(delegate () { HandleClient(c); });
+                        if (Interlocked.Increment(ref openConnections) > 40)
+                        {
+                            Interlocked.Decrement(ref openConnections);
+                            guard.Leave(from);
+                            c.Close();
+                            continue;
+                        }
+                        var t = new Thread(delegate () { try { HandleClient(c); } finally { guard.Leave(from); } });
                         t.IsBackground = true;
                         t.Start();
                     }
@@ -310,9 +320,11 @@ namespace OfficeConnect.Agent
                 catch (AuthException)
                 {
                     audit.Write((hub != null ? "The admin app at " + hub : "A connection from " + ip) + " uses a different office password");
-                    Thread.Sleep(2000);
+                    if (hub == null && guard.Failed(ip))
+                        audit.Write("Too many wrong passwords from " + ip + ": connections from there are refused for 15 minutes");
                     return false;
                 }
+                if (hub == null) guard.Succeeded(ip);
 
                 var u = User();
                 var vs = SystemInformation.VirtualScreen;
@@ -350,7 +362,11 @@ namespace OfficeConnect.Agent
                     }
                 }
             }
-            catch (Exception) { }
+            catch (IOException) { }                 // the admin closed the connection or the network dropped
+            catch (ObjectDisposedException) { }
+            catch (SocketException) { }
+            catch (CryptographicException) { audit.Write("Dropped a connection from " + ip + ": a message failed its integrity check"); }
+            catch (Exception ex) { audit.Write("Connection from " + ip + " ended by an unexpected error: " + ex.GetType().Name + ": " + ex.Message); }
             finally
             {
                 SetMode(connId, "none", ip);
@@ -381,9 +397,12 @@ namespace OfficeConnect.Agent
                     {
                         // "status" is the same report without a picture: the admin uses it while its window is
                         // hidden or this PC is scrolled out of view, so nothing is captured or encoded.
+                        // A readable picture only while the employee sees the black (viewing) or red (controlling)
+                        // notice. Without it, the admin gets the small preview the employee was told about.
                         int w = 0, h = 0;
+                        int maxW = ViewingNoticeShown(connId) ? 3840 : Const.PreviewMaxWidth;
                         byte[] jpg = m.Op == "frame"
-                            ? ScreenGrabber.Capture(Clamp(m.GetInt("w", 1600), 160, 3840), Clamp(m.GetInt("q", 60), 10, 95), out w, out h)
+                            ? ScreenGrabber.Capture(Clamp(m.GetInt("w", 1600), 160, maxW), Clamp(m.GetInt("q", 60), 10, 95), out w, out h)
                             : new byte[0];
                         string title = activity.CurrentTitle ?? "";
                         if (title.Length > 150) title = title.Substring(0, 150);
@@ -782,6 +801,15 @@ namespace OfficeConnect.Agent
             else audit.Write("Admin stopped " + (prev == "control" ? "controlling this PC" : "viewing this screen") + " (" + ip + ")");
         }
 
+        bool ViewingNoticeShown(int connId)
+        {
+            lock (modes)
+            {
+                string v;
+                return modes.TryGetValue(connId, out v) && (v == "view" || v == "control");
+            }
+        }
+
         bool ControlAllowed(int connId)
         {
             lock (modes)
@@ -806,8 +834,8 @@ namespace OfficeConnect.Agent
                             try { data = udp.Receive(ref from); }
                             catch (SocketException) { continue; }
                             if (data.Length != DiscoveryProto.Query.Length || Encoding.ASCII.GetString(data) != DiscoveryProto.Query) continue;
-                            var u = User();
-                            string reply = DiscoveryProto.ReplyPrefix + Clean(Environment.MachineName) + "|" + Clean(u.DisplayName) + "|" + tcpPort + "|" + Const.Version + "|windows";
+                            // No user name: anyone on the network can ask. The admin learns it after proving the password.
+                            string reply = DiscoveryProto.ReplyPrefix + Clean(Environment.MachineName) + "||" + tcpPort + "|" + Const.Version + "|windows";
                             byte[] rb = Encoding.UTF8.GetBytes(reply);
                             try { udp.Send(rb, rb.Length, from); } catch { }
                         }

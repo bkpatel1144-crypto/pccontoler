@@ -334,7 +334,7 @@ namespace OfficeConnect.Agent
             var card = new Card { Tone = CardTone.Section, Radius = Shape.Section, Padding = new Padding(Sp.X12), Width = ContentWidth };
             var lines = new[]
             {
-                new[] { Ico.View, "Your administrator can view this screen. A black notice shows at the top while they do." },
+                new[] { Ico.View, "Your administrator always sees a small, low-detail preview of this screen. A black notice shows at the top while they view it full size." },
                 new[] { Ico.Control, "They can use the mouse and keyboard to help you. A red notice shows while they do." },
                 new[] { Ico.Clock, "It records which app or website is in front and whether the PC is in use, and can save a screenshot every few minutes." },
                 new[] { Ico.Shield, "It never records what you type or your passwords." },

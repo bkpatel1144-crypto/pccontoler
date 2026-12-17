@@ -675,7 +675,7 @@ struct PasswordSheet: View {
         SheetFrame(title: "Change the office password",
                    subtitle: "Then open OfficeSight on every employee computer and choose Change password, with the same new password.") {
             SecureField("Current office password", text: $current)
-            SecureField("New office password (at least 8 characters)", text: $new)
+            SecureField("New office password (at least \(Const.minNewPasswordLength) characters)", text: $new)
             SecureField("Type the new password again", text: $again).onSubmit(save)
             if !error.isEmpty { Text(error).foregroundStyle(.red).font(.callout) }
         } buttons: {
@@ -687,7 +687,7 @@ struct PasswordSheet: View {
     }
 
     private func save() {
-        guard new.count >= 8 else { error = "Use at least 8 characters."; return }
+        guard new.count >= Const.minNewPasswordLength else { error = "Use at least \(Const.minNewPasswordLength) characters."; return }
         guard new == again else { error = "The two new passwords are different."; return }
         do {
             try model.changePassword(current: current, new: new)
@@ -756,7 +756,7 @@ struct OtherWifiSheet: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(addresses.isEmpty ? "This Mac isn't on a network right now." : "This Mac's address: " + addresses.joined(separator: "  or  "))
                     .font(.headline).textSelection(.enabled)
-                Label(ready ? "Ready: computers on other Wi-Fi can connect to this Mac." : "Not ready: " + (model.callbacks?.problemText.isEmpty == false ? model.callbacks!.problemText : "starting…"),
+                Label(ready ? "Ready: new computers on other Wi-Fi can connect to this Mac for the next 30 minutes (open this again for more time). Computers already added can always connect." : "Not ready: " + (model.callbacks?.problemText.isEmpty == false ? model.callbacks!.problemText : "starting…"),
                       systemImage: ready ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                     .foregroundStyle(ready ? Color.green : Color.orange)
                 Text("1. Use this admin app on the main Wi-Fi: the one from the router the internet comes into. Computers on the other routers can reach that one.")
@@ -766,6 +766,7 @@ struct OtherWifiSheet: View {
                     .foregroundStyle(.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
+            .onAppear { model.callbacks?.acceptNewComputers(for: 30 * 60) }
         } buttons: {
             if !addresses.isEmpty {
                 Button("Copy Address") {

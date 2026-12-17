@@ -141,7 +141,7 @@ namespace OfficeConnect.Agent
         public static bool HasKey { get { return File.Exists(ExistingKeyFile); } }
 
         /// <summary>
-        /// True if there is no key yet, or the password matches the installed office password.
+        /// True if there is no key yet, or the password matches the installed office password (false if the key can't be read).
         /// This stops anyone without the office password from re-keying or removing the agent.
         /// </summary>
         public static bool PasswordMatches(string pw, string action)
@@ -149,7 +149,13 @@ namespace OfficeConnect.Agent
             if (!HasKey) return true;
             byte[] stored;
             try { stored = Convert.FromBase64String(File.ReadAllText(ExistingKeyFile).Trim()); }
-            catch { return true; }
+            catch (Exception ex)
+            {
+                // A key that exists but can't be read must not let anyone through. (An administrator of this PC can
+                // still delete the key file by hand and set the agent up again.)
+                try { new AuditLog(Path.Combine(DataDir, "audit.log")).Write("The stored office key couldn't be read (" + ex.Message + "); refused to " + action + " the agent"); } catch { }
+                return false;
+            }
             if (pw != null && CryptoUtil.FixedTimeEquals(CryptoUtil.DeriveKey(pw), stored)) return true;
             try { new AuditLog(Path.Combine(DataDir, "audit.log")).Write("Wrong office password typed while trying to " + action + " the agent"); } catch { }
             return false;
@@ -160,7 +166,7 @@ namespace OfficeConnect.Agent
         {
             if (!quiet) return SetupForm.Run(SetupForm.Mode.Install);
             if (!PasswordMatches(currentPassword, "change")) { Console.WriteLine("Not changed: the current office password is needed (--current-password)."); return 5; }
-            if (password == null || password.Length < 8) { Console.WriteLine("Give the office password with --password (at least 8 characters)."); return 3; }
+            if (password == null || password.Length < 8) { Console.WriteLine("Give the office password with --password-file <file> or --password (at least 8 characters)."); return 3; }
             if (!string.IsNullOrEmpty(adminAddress) && Callback.CleanHubs(new[] { adminAddress }).Count == 0) { Console.WriteLine("--admin needs an address like 192.168.29.50."); return 3; }
             try
             {

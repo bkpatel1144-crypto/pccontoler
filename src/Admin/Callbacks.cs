@@ -27,6 +27,11 @@ namespace OfficeConnect.Admin
         readonly MainForm main;
         readonly Dictionary<string, PendingDial> dials = new Dictionary<string, PendingDial>();
         readonly HashSet<string> wrongPasswordSeen = new HashSet<string>();
+        readonly HashSet<string> unknownSeen = new HashSet<string>();
+        readonly ConnectionGuard guard = new ConnectionGuard();
+        int active;
+        const int MaxActive = 64;
+        long acceptNewUntilTicks;
         volatile bool listening;
         volatile string problem;
 
@@ -34,6 +39,25 @@ namespace OfficeConnect.Admin
 
         public bool Listening { get { return listening; } }
         public string Problem { get { return problem; } }
+
+        /// <summary>
+        /// Lets computers this app hasn't seen before connect for a while. Outside that window only known computers
+        /// (and connections this app asked for) get a handshake, so a stranger can't collect password-checkable replies.
+        /// </summary>
+        public void AcceptNewComputers(TimeSpan forHowLong)
+        {
+            Interlocked.Exchange(ref acceptNewUntilTicks, DateTime.UtcNow.Add(forHowLong).Ticks);
+            main.Settings.Log.Write("New computers on other networks may connect until " + DateTime.Now.Add(forHowLong).ToString("HH:mm"));
+        }
+
+        public bool AcceptingNew { get { return DateTime.UtcNow.Ticks < Interlocked.Read(ref acceptNewUntilTicks); } }
+
+        bool IsKnown(string aid)
+        {
+            foreach (var k in main.Settings.Known)
+                if (k.Aid.Length > 0 && string.Equals(k.Aid, aid, StringComparison.Ordinal)) return true;
+            return false;
+        }
 
         public void Start()
         {
@@ -56,7 +80,21 @@ namespace OfficeConnect.Admin
                     while (true)
                     {
                         TcpClient c = listener.AcceptTcpClient();
-                        var t = new Thread(() => Serve(c)) { IsBackground = true, Name = "callback" };
+                        string from = "?";
+                        try { from = ((IPEndPoint)c.Client.RemoteEndPoint).Address.ToString(); } catch { }
+                        if (!guard.TryEnter(from)) { try { c.Close(); } catch { } continue; }
+                        if (Interlocked.Increment(ref active) > MaxActive)
+                        {
+                            Interlocked.Decrement(ref active);
+                            guard.Leave(from);
+                            try { c.Close(); } catch { }
+                            continue;
+                        }
+                        var t = new Thread(() =>
+                        {
+                            try { Serve(c); }
+                            finally { Interlocked.Decrement(ref active); guard.Leave(from); }
+                        }) { IsBackground = true, Name = "callback" };
                         t.Start();
                     }
                 }
@@ -86,10 +124,23 @@ namespace OfficeConnect.Admin
                 if (!Callback.ReadPreamble(c.GetStream(), out aid, out token)) { c.Close(); return; }
                 byte[] key = main.Settings.Key;
                 if (key == null) { c.Close(); return; }
+                // Only answer a computer we know, a connection we asked for, or anyone while "accept new" is open.
+                bool expected;
+                if (token == "-") expected = IsKnown(aid) || AcceptingNew;
+                else lock (dials) expected = dials.ContainsKey(token);
+                if (!expected)
+                {
+                    lock (unknownSeen)
+                        if (unknownSeen.Count < 1000 && unknownSeen.Add(aid))
+                            main.Settings.Log.Write("Ignored a computer on another network (" + ip + ") that this app doesn't know yet. To add it, open Settings › Computers on other Wi-Fi… first.");
+                    c.Close();
+                    return;
+                }
                 AgentClient client;
                 try { client = AgentClient.FromCallback(c, key); }
                 catch (AuthException)
                 {
+                    if (guard.Failed(ip)) main.Settings.Log.Write("Too many failed connections from " + ip + ": ignoring it for 15 minutes");
                     lock (wrongPasswordSeen)
                         if (wrongPasswordSeen.Add(aid))
                             main.Settings.Log.Write("A computer on another network (" + ip + ") uses a different office password");

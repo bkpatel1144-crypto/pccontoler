@@ -100,11 +100,12 @@ namespace OfficeConnect.Test
                 using (var d = new DiscoveryClient(udp))
                 {
                     string found = null;
-                    d.Found += (ip, machine, user, p) => found = machine + " / " + user + " / tcp " + p;
+                    d.Found += (ip, machine, user, p) => found = user.Length > 0 ? "LEAK: user name " + user : machine + " / tcp " + p;
                     d.AddTarget(new IPEndPoint(IPAddress.Parse(host), udp));
                     d.ScanNow();
                     for (int i = 0; i < 30 && found == null; i++) Thread.Sleep(100);
                     if (found == null) throw new Exception("no reply");
+                    if (found.StartsWith("LEAK")) throw new Exception(found + " in the discovery reply");
                     return found;
                 }
             });
@@ -139,7 +140,14 @@ namespace OfficeConnect.Test
             if (c == null) return Done();
 
             Check("Thumbnail frame", () => SaveFrame(c, 480, 55, Path.Combine(outDir, "thumb.jpg")));
-            Check("Full-size frame", () => SaveFrame(c, 3840, 70, Path.Combine(outDir, "full.jpg")));
+            Check("No sharp picture without the viewing notice", () =>
+            {
+                var f = c.Request(new Msg("frame").Set("w", 3840).Set("q", 70));
+                if (f.GetInt("w", 0) > Const.PreviewMaxWidth) throw new Exception("got " + f.GetInt("w", 0) + "px wide with no notice showing");
+                return "capped at " + f.GetInt("w", 0) + "px";
+            });
+            c.Request(new Msg("mode").Set("m", "view"));
+            Check("Full-size frame (viewing notice on)", () => SaveFrame(c, 3840, 70, Path.Combine(outDir, "full.jpg")));
 
             Check("Frame speed (10 frames at 1600px)", () =>
             {
@@ -148,6 +156,7 @@ namespace OfficeConnect.Test
                 for (int i = 0; i < 10; i++) bytes += c.Request(new Msg("frame").Set("w", 1600).Set("q", 60)).Body.Length;
                 return string.Format("{0:0.0} frames/s, {1} KB per frame", 10000.0 / sw.ElapsedMilliseconds, bytes / 10 / 1024);
             });
+            c.Request(new Msg("mode").Set("m", "none"));
 
             string desktop = null, fromAdmin = null, outbox = null;
             Check("Employee folders", () =>

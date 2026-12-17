@@ -18,6 +18,10 @@ object Const {
     const val MAX_FRAME = 32 * 1024 * 1024
     const val MAX_HANDSHAKE_FRAME = 64 * 1024
     const val CHUNK_SIZE = 1024 * 1024
+    /** Widest screen picture an agent sends while no viewing notice is showing (the admin's small preview). */
+    const val PREVIEW_MAX_WIDTH = 640
+    /** Shortest office password accepted for a new password (older 8-character ones still work). */
+    const val MIN_NEW_PASSWORD_LENGTH = 12
     const val WEBSITE = "https://officesight-app.web.app"
     const val FROM_ADMIN = "From Admin"
     const val OUTBOX = "Send to Admin"

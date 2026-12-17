@@ -21,6 +21,10 @@ namespace OfficeConnect
         public const int MaxFrame = 32 * 1024 * 1024;
         public const int MaxHandshakeFrame = 64 * 1024;
         public const int ChunkSize = 1024 * 1024;
+        /// <summary>Widest screen picture an agent sends while no viewing notice is showing (the admin's small preview).</summary>
+        public const int PreviewMaxWidth = 640;
+        /// <summary>Shortest office password the admin apps accept for a new password (agents still accept older 8-character ones).</summary>
+        public const int MinNewPasswordLength = 12;
         public const string ServiceName = "OfficeSight";
         public const string LegacyServiceName = "HCLOfficeConnect";
         public const string Website = "https://officesight-app.web.app";
@@ -234,7 +238,10 @@ namespace OfficeConnect
                 ch.Send(new Msg("auth").Set("v", Const.Version));
                 Msg first;
                 try { first = ch.Receive(); }
+                // Updated agents close the connection on a wrong password; older ones answer with a frame we can't verify.
                 catch (CryptographicException) { throw new AuthException("Wrong office password for " + host); }
+                catch (EndOfStreamException) { throw new AuthException("Wrong office password for " + host + " (or it refused the connection)"); }
+                catch (IOException) { throw new AuthException("Wrong office password for " + host + " (or it refused the connection)"); }
                 if (first.Op != "hello") throw new AuthException("Connection refused by " + host);
                 hello = first;
                 ch.maxFrame = Const.MaxFrame;
@@ -270,8 +277,8 @@ namespace OfficeConnect
             try { auth = ch.Receive(); }
             catch (CryptographicException)
             {
-                // Reply with a frame under our keys; the client will fail to verify it and report a wrong password.
-                try { ch.Send(new Msg("denied")); } catch { }
+                // Just close. Never answer an unproven peer with anything sealed under the office key: such a frame
+                // would let whoever connected test password guesses offline.
                 throw new AuthException("Wrong password");
             }
             if (auth.Op != "auth") throw new AuthException("Bad handshake");

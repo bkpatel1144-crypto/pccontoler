@@ -146,7 +146,10 @@ class SecureChannel private constructor(val socket: Socket?) {
                 val sn = resp.copyOfRange(4, 36)
                 ch.deriveKeys(key, cn, sn, isClient = true)
                 ch.send(Msg("auth").set("v", Const.VERSION))
-                val first = try { ch.receive() } catch (e: MacException) { throw AuthException("Wrong office password for $host") }
+                // Updated agents close the connection on a wrong password; older ones answer with a frame we can't verify.
+                val first = try { ch.receive() }
+                    catch (e: MacException) { throw AuthException("Wrong office password for $host") }
+                    catch (e: IOException) { throw AuthException("Wrong office password for $host (or it refused the connection)") }
                 if (first.op != "hello") throw AuthException("Connection refused by $host")
                 ch.maxFrame = Const.MAX_FRAME
                 s.soTimeout = 0
@@ -170,8 +173,8 @@ class SecureChannel private constructor(val socket: Socket?) {
             ch.output!!.write(MAGIC + sn); ch.output.flush()
             ch.deriveKeys(key, cn, sn, isClient = false)
             val auth = try { ch.receive() } catch (e: MacException) {
-                // Answer under our own keys: the admin fails to verify it and reports a wrong password.
-                try { ch.send(Msg("denied")) } catch (_: Exception) {}
+                // Just close. Never answer an unproven peer with anything sealed under the office key: such a frame
+                // would let whoever connected test password guesses offline.
                 throw AuthException("Wrong password")
             }
             if (auth.op != "auth") throw AuthException("Bad handshake")

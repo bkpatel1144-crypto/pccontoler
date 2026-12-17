@@ -46,6 +46,7 @@ final class Service {
     private var everHadHelper: Set<uid_t> = []
     private var helperMissingSince: Date?
     private var modes: [Int: String] = [:]
+    private let guardIn = ConnectionGuard()
     private var shownMode = "none"
     private var locked = false
     private var policy = Policy()
@@ -120,11 +121,14 @@ final class Service {
         let slots = DispatchSemaphore(value: 64)
         while true {
             guard let s = try? l.accept() else { usleep(200_000); continue }
-            if slots.wait(timeout: .now()) == .timedOut { s.close(); continue }
+            let from = s.remoteAddress
+            if !guardIn.tryEnter(from) { s.close(); continue }
+            if slots.wait(timeout: .now()) == .timedOut { guardIn.leave(from); s.close(); continue }
             lock.lock(); nextConn += 1; let id = nextConn; lock.unlock()
             thread("admin \(id)") {
                 self.serve(s, id)
                 slots.signal()
+                self.guardIn.leave(from)
             }
         }
     }
@@ -139,10 +143,12 @@ final class Service {
         do { ch = try SecureChannel.accept(s, key: key) } catch {
             if error is AuthError {
                 store.audit(hub != nil ? "The admin app at \(hub ?? "") uses a different office password" : "Refused a connection with a wrong office password from \(ip)")
+                if hub == nil && guardIn.failed(ip) { store.audit("Too many wrong passwords from \(ip): connections from there are refused for 15 minutes") }
             }
             s.close()
             return false
         }
+        if hub == nil { guardIn.succeeded(ip) }
         defer {
             setMode(connId, "none", ip)
             ch.close()
@@ -256,6 +262,9 @@ final class Service {
                     .set("signedIn", false).set("user", "").set("inbox", inbox.count).set("alerts", alerts.count)
                     .set("ip", Inventory.network.ip).set("net", Inventory.network.net).set("wifi", Inventory.network.wifi)
             }
+            // A readable picture only while the employee sees the viewing notice; otherwise the small preview they were told about.
+            lock.lock(); let noticeShown = modes[connId] == "view" || modes[connId] == "control"; lock.unlock()
+            if m.op == "frame" && !noticeShown { m.set("w", min(m.int("w", 1600), Const.previewMaxWidth)) }
             let r = try forward(h, m, timeout: 15)
             let net = Inventory.network
             r.set("inbox", inbox.count).set("alerts", alerts.count).set("ip", net.ip).set("net", net.net).set("wifi", net.wifi)
@@ -486,8 +495,8 @@ final class Service {
             guard let got = u.receiveFrom() else { continue }
             let (data, ip, port) = got
             guard data == query else { continue }
-            lock.lock(); let user = helperUser; lock.unlock()
-            let reply = DiscoveryReply.make(machine: Inventory.computerName, user: user, port: opt.port, platform: "macos")
+            // No user name: anyone on the network can ask. The admin learns it after proving the password.
+            let reply = DiscoveryReply.make(machine: Inventory.computerName, user: "", port: opt.port, platform: "macos")
             u.send(Data(reply.utf8), to: ip, port: port)
         }
     }

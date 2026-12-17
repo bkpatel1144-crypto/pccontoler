@@ -79,7 +79,7 @@ namespace OfficeConnect.Agent
             var card = new Card { Tone = CardTone.Section, Radius = Shape.Section, Padding = new Padding(Sp.X12), Width = ContentWidth };
             var lines = new[]
             {
-                new[] { Ico.View, "Your administrator can see this screen. A black notice shows while they do." },
+                new[] { Ico.View, "Your administrator always sees a small preview of this screen. A black notice shows while they view it full size." },
                 new[] { Ico.Control, "They can help with the mouse and keyboard. A red notice shows while they do." },
                 new[] { Ico.Send, "They can send and collect files. The icon near the clock lets you message them." }
             };

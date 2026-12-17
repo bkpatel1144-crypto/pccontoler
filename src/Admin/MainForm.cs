@@ -173,7 +173,8 @@ namespace OfficeConnect.Admin
             if (extraDiscovery != null) foreach (var ep in extraDiscovery) discovery.AddTarget(ep);
             discovery.Found += (ip, machine, user, port) =>
             {
-                try { BeginInvoke((Action)(() => AddOrUpdate(ip, port, machine, user))); } catch { }
+                // Updated agents leave the user name out of discovery replies; keep the one the computer told us.
+                try { BeginInvoke((Action)(() => AddOrUpdate(ip, port, machine, string.IsNullOrEmpty(user) ? null : user))); } catch { }
             };
             foreach (var k in settings.Known) AddOrUpdate(k.Host, k.Port, string.IsNullOrEmpty(k.Machine) ? null : k.Machine, null);
             foreach (var h in settings.ManualHosts)
@@ -716,7 +717,9 @@ namespace OfficeConnect.Admin
             var me = NetInfo.Current();
             string here = addrs.Count == 0 ? "This PC isn't on a network right now."
                 : "This PC's address: " + string.Join("  or  ", addrs) + (me.Wifi.Length > 0 ? "   (Wi-Fi: " + me.Wifi + ")" : "");
-            string status = callbacks.Listening ? "Ready: computers on other Wi-Fi can connect to this PC."
+            // Computers this app already knows can always call in; new ones only while this window is open.
+            callbacks.AcceptNewComputers(TimeSpan.FromMinutes(30));
+            string status = callbacks.Listening ? "Ready: new computers on other Wi-Fi can connect to this PC for the next 30 minutes (open this again for more time). Computers already added can always connect."
                 : "Not ready: " + (callbacks.Problem ?? "starting…");
             Ask.Info(this, "Computers on other Wi-Fi networks",
                 here + "\n" + status + "\n\n" +
@@ -1663,7 +1666,7 @@ namespace OfficeConnect.Admin
 
                     string dir = Path.Combine(AdminSettings.ReceivedDir, Transfers.SafeName(DisplayName));
                     Directory.CreateDirectory(dir);
-                    string local = Transfers.UniqueLocalPath(Path.Combine(dir, e.Name));
+                    string local = Transfers.UniqueLocalPath(LocalFiles.SafeChildPath(dir, e.Name));   // never trust the name as a path
                     c.Download(RemotePath.Join(outboxPath, e.Name), local, true, null);
                     c.Request(new Msg("outdone").Set("name", e.Name));
                     current.Remove(e.Name);

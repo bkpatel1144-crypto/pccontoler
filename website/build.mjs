@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, copyFileS
 import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { inflateRawSync } from "node:zlib";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CSS_HASH = createHash("sha256").update(readFileSync(join(here, "src", "site.css"))).digest("hex").slice(0, 10);   // new file name on every change, so browsers never keep an old look
@@ -21,6 +22,54 @@ const dl = (file) => {
   const mb = statSync(p).size / 1048576;
   return { href: `/downloads/${file}`, size: mb < 1 ? `${Math.max(1, Math.round(mb * 1024))} KB` : `${mb.toFixed(1)} MB` };
 };
+// ---------- unsigned Windows programs must not go on the website ----------
+// Windows 11 Smart App Control blocks unsigned programs and SmartScreen warns about them, and an unsigned download
+// can't be told apart from a tampered one. Every .exe inside a Windows zip must carry an Authenticode signature
+// (made by build.ps1 -release). This checks the signature is present; Windows checks that it is valid.
+// Set ALLOW_UNSIGNED=1 only for a private test build that is never deployed.
+function zipEntries(buf) {
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error("not a zip file");
+  const count = buf.readUInt16LE(eocd + 10);
+  let p = buf.readUInt32LE(eocd + 16);
+  const out = [];
+  for (let n = 0; n < count; n++) {
+    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error("damaged zip directory");
+    const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20);
+    const nameLen = buf.readUInt16LE(p + 28), extraLen = buf.readUInt16LE(p + 30), commentLen = buf.readUInt16LE(p + 32);
+    const local = buf.readUInt32LE(p + 42);
+    const name = buf.toString("utf8", p + 46, p + 46 + nameLen);
+    out.push({ name, read: () => {
+      const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+      const raw = buf.subarray(start, start + csize);
+      if (method === 0) return raw;
+      if (method === 8) return inflateRawSync(raw);
+      throw new Error(`${name}: unsupported compression ${method}`);
+    } });
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  return out;
+}
+function hasAuthenticode(pe) {
+  if (pe.length < 0x40 || pe.toString("latin1", 0, 2) !== "MZ") return false;
+  const h = pe.readUInt32LE(0x3c);
+  if (h + 24 > pe.length || pe.readUInt32LE(h) !== 0x00004550) return false;
+  const opt = h + 24, magic = pe.readUInt16LE(opt);
+  const dirs = opt + (magic === 0x20b ? 112 : 96);   // PE32+ or PE32
+  const security = dirs + 4 * 8;                      // data directory 4: the certificate table
+  return security + 8 <= pe.length && pe.readUInt32LE(security) > 0 && pe.readUInt32LE(security + 4) > 0;
+}
+for (const zip of [`OfficeSight-Admin-${VERSION}-Windows.zip`, `OfficeSight-Employee-${VERSION}-Windows.zip`]) {
+  const p = join(pub, "downloads", zip);
+  if (!existsSync(p)) continue;
+  const unsigned = zipEntries(readFileSync(p)).filter((e) => /\.exe$/i.test(e.name) && !hasAuthenticode(e.read())).map((e) => e.name);
+  if (unsigned.length === 0) continue;
+  const text = `${zip} contains unsigned programs: ${unsigned.join(", ")}. Build them with build.ps1 -release (OFFICESIGHT_SIGN_CERT set).`;
+  if (process.env.ALLOW_UNSIGNED === "1") console.warn("WARNING: " + text + " Do not deploy this build.");
+  else { console.error("ERROR: " + text + " (ALLOW_UNSIGNED=1 skips this for a private test build.)"); process.exit(1); }
+}
+
 const files = {
   adminWin: dl(`OfficeSight-Admin-${VERSION}-Windows.zip`),
   employeeWin: dl(`OfficeSight-Employee-${VERSION}-Windows.zip`),
@@ -395,7 +444,7 @@ const faqs = [
   ["Does it work on Mac?", "Yes. Both apps run on Windows 10 and 11 and on macOS 13 Ventura or newer, on Apple silicon and Intel. A Windows admin can watch Macs and a Mac admin can watch Windows PCs."],
   ["Does it work on Android phones?", "Yes, on office phones with Android 8 or newer. You can view the screen, help by tapping and typing, send and collect files, send messages, lock the screen, block apps and websites and see a work report. Android asks the employee to allow screen viewing after every restart, and phones can't be restarted or shut down remotely. The admin app runs on Android too."],
   ["Do the computers need the internet?", "No. OfficeSight works on your office network (Wi-Fi or cable). Screens, files and reports go straight from each computer to the admin app and never through the internet or any cloud server."],
-  ["Will employees know?", "Yes, and they should. A small OfficeSight icon is always visible, a black notice appears while you view a screen, and a red notice while you control it. You must tell employees in writing before you install it; the setup guide includes a short notice you can use."],
+  ["Will employees know?", "Yes, and they should. A small OfficeSight icon is always visible. Your dashboard shows a small, low-detail preview of each screen; a black notice appears while you view a screen full size, and a red notice while you control it. You must tell employees in writing before you install it; the setup guide includes a short notice you can use."],
   ["Does it record keystrokes or passwords?", "No. OfficeSight never logs keystrokes, never captures passwords and has no hidden mode."],
   ["Can an employee turn it off?", "Not without the office password and an administrator account. On Windows it runs as a protected service. On a Mac, if it is stopped, it starts again and you get an alert."],
   ["Our office has several Wi-Fi networks. Does it work?", "Yes. Computers on the same Wi-Fi as the admin app appear by themselves. A computer on another Wi-Fi (another router) connects to the admin app instead: put the admin computer on the main Wi-Fi, then type its address once on that computer under Other Wi-Fi. The admin app groups computers by network, and you can name each one. The setup guide shows each step."],
@@ -532,7 +581,7 @@ pages.push({
       <p class="lead">OfficeSight is built for fair, open supervision of company computers, not for spying.</p>
       <ul class="checks">
         <li>${I.check}<span>The OfficeSight icon is always visible on every computer.</span></li>
-        <li>${I.check}<span>A black notice shows while you view a screen, a red one while you control it.</span></li>
+        <li>${I.check}<span>A black notice shows while you view a screen full size, a red one while you control it. Without it you only get a small preview.</span></li>
         <li>${I.check}<span>No keystroke logging, no passwords, no hidden mode. Ever.</span></li>
         <li>${I.check}<span>Encrypted with your office password. Nothing leaves your network.</span></li>
       </ul>
@@ -723,13 +772,13 @@ pages.push({
     <ol>
       <li><a href="/download">Download</a> the admin app for your system and unzip it.</li>
       <li><b>Windows:</b> open <code>OfficeSightAdmin.exe</code>. <b>Mac:</b> drag <b>OfficeSight Admin</b> to Applications and open it. The first time, allow it in System Settings → Privacy &amp; Security → <b>Open Anyway</b> (see step 4).</li>
-      <li>Create the <b>office password</b>. Use at least 8 characters and keep it secret: anyone with it can see the computers.</li>
+      <li>Create the <b>office password</b>. Use at least 12 characters (a short sentence works well) and keep it secret: anyone with it can see the computers.</li>
       <li>If Windows asks about network access, allow <b>Private networks</b>. On a Mac, allow <b>Local Network</b> access.</li>
     </ol>
 
     <h2 id="employees">2. Tell your employees</h2>
     <p>Before installing, tell everyone in writing. You can use this notice:</p>
-    <div class="notice"><div><p style="margin:0"><i>“Company computers are monitored with OfficeSight to support work, security and data protection. The administrator can see your screen live, take control to help, send and receive files, see which apps and websites are used and how long the computer is in use, and keep small screenshots for a few days. A black notice shows while your screen is viewed and a red notice while it is controlled. OfficeSight does not record keystrokes or passwords. Please keep personal activities off company computers.”</i></p></div></div>
+    <div class="notice"><div><p style="margin:0"><i>“Company computers are monitored with OfficeSight to support work, security and data protection. The administrator always sees a small preview of your screen, can view it live at full size, take control to help, send and receive files, see which apps and websites are used and how long the computer is in use, and keep small screenshots for a few days. A black notice shows while your screen is viewed at full size and a red notice while it is controlled. OfficeSight does not record keystrokes or passwords. Please keep personal activities off company computers.”</i></p></div></div>
 
     <h2 id="windows">3. Install on each Windows computer</h2>
     <ol>
@@ -828,7 +877,7 @@ pages.push({
   <div class="wrap grid grid-2">
     <article class="tile big"><div class="icon">${I.lock}</div><h3>Encrypted end to end</h3><p>Every screen, file and command is encrypted with AES-256 and signed with HMAC-SHA256. Each connection uses fresh keys made from your office password (PBKDF2, 200,000 rounds) and random numbers from both sides, so recorded traffic is useless and messages can't be changed or replayed.</p></article>
     <article class="tile big"><div class="icon">${I.globe}</div><h3>No cloud, no accounts</h3><p>Nothing is uploaded anywhere. Reports and screenshots stay on each computer until the admin app asks for them. This website only offers the downloads; it never sees your data.</p></article>
-    <article class="tile big"><div class="icon">${I.eye}</div><h3>Visible to employees</h3><p>The OfficeSight icon is always shown. A black notice appears while a screen is viewed and a red notice while it is controlled. Employees can message you or ask for help from the icon.</p></article>
+    <article class="tile big"><div class="icon">${I.eye}</div><h3>Visible to employees</h3><p>The OfficeSight icon is always shown. The dashboard shows a small preview; a black notice appears while a screen is viewed full size and a red notice while it is controlled. Employees can message you or ask for help from the icon.</p></article>
     <article class="tile big"><div class="icon">${I.shield}</div><h3>Hard to switch off, easy to remove</h3><p>The employee app runs as a system service and needs the office password and an administrator account to remove. Every admin action is written to a log on the employee's computer.</p></article>
   </div>
 </section>
@@ -987,7 +1036,7 @@ writeFileSync(join(pub, "llms.txt"), `# OfficeSight
 
 > Free office computer monitoring and remote desktop for Windows PCs and Macs on the organisation's own network. Version ${VERSION}.
 
-OfficeSight has two apps. The admin app (Windows 10/11 or macOS 13+) shows every office computer: live screens, remote mouse and keyboard control, two-way file transfer, a network map of Windows PCs, Macs, groups and other devices, rules for apps, websites and USB drives (optionally only in work hours), daily work reports, screenshot history, alerts, messages and help requests, lock screen, restart, shut down, sign out and Wake-on-LAN. The employee app runs on each computer as a system service, starts after every restart and always shows its icon; a black notice appears while a screen is viewed and a red notice while it is controlled. It never records keystrokes or passwords.
+OfficeSight has two apps. The admin app (Windows 10/11 or macOS 13+) shows every office computer: live screens, remote mouse and keyboard control, two-way file transfer, a network map of Windows PCs, Macs, groups and other devices, rules for apps, websites and USB drives (optionally only in work hours), daily work reports, screenshot history, alerts, messages and help requests, lock screen, restart, shut down, sign out and Wake-on-LAN. The employee app runs on each computer as a system service, starts after every restart and always shows its icon; the admin sees a small preview of each screen, a black notice appears while a screen is viewed full size and a red notice while it is controlled. It never records keystrokes or passwords.
 
 Everything is encrypted (AES-256-CBC + HMAC-SHA256, key from the office password via PBKDF2-SHA256, 200,000 rounds) and stays on the local network; there are no accounts or cloud servers. Employees must be told in writing before it is installed.
 

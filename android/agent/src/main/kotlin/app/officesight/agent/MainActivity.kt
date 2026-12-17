@@ -253,7 +253,7 @@ fun SetupScreen(onDone: () -> Unit) {
     var agreed by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var tried by remember { mutableStateOf(false) }
-    val passwordError = tried && password.length < 4
+    val passwordError = tried && password.length < 8
     val nameError = tried && employee.isBlank()
 
     Column(
@@ -275,7 +275,7 @@ fun SetupScreen(onDone: () -> Unit) {
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
         OutlinedTextField(password, { password = it }, label = { Text("Office password") }, singleLine = true, isError = passwordError,
             visualTransformation = PasswordVisualTransformation(),
-            supportingText = { Text(if (passwordError) "Enter the office password from the admin app (at least 4 characters)." else "The same password as in the OfficeSight admin app.") },
+            supportingText = { Text(if (passwordError) "Enter the office password from the admin app (at least 8 characters)." else "The same password as in the OfficeSight admin app.") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
         OutlinedTextField(admin, { admin = it }, label = { Text("Admin computer address (optional)") }, singleLine = true,
             supportingText = { Text("Only if the phone is on a different Wi-Fi from the admin computer. Like 192.168.1.20") },
@@ -289,7 +289,7 @@ fun SetupScreen(onDone: () -> Unit) {
         Button(
             onClick = {
                 tried = true
-                if (password.length < 4 || employee.isBlank() || !agreed || busy) return@Button
+                if (password.length < 8 || employee.isBlank() || !agreed || busy) return@Button
                 busy = true
                 scope.launch {
                     withContext(Dispatchers.Default) { Agent.setup(password, employee, device, admin) }
@@ -311,7 +311,7 @@ fun NoticeCard() {
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("What your office can see and do", fontWeight = FontWeight.SemiBold)
-            Bullet("See this screen, after you allow screen viewing. A black notice shows while they watch.")
+            Bullet("See a small preview of this screen, and watch it full size, after you allow screen viewing. A black notice shows while they watch full size.")
             Bullet("Tap and type to help you. A red notice shows the whole time.")
             Bullet("Which app is open and for how long, the website in the browser, and a screenshot every few minutes while the screen is on.")
             Bullet("Send you files and messages, collect files you share, lock the screen, block apps and websites.")

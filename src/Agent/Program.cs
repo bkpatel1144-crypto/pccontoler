@@ -16,7 +16,8 @@ namespace OfficeConnect.Agent
         static int Main(string[] args)
         {
             string mode = args.Length > 0 ? args[0].ToLowerInvariant() : "";
-            string password = Arg(args, "--password");
+            // --password-file keeps the password out of the process list and shell history (--password still works).
+            string password = ArgOrFile(args, "--password");
             bool quiet = Has(args, "--quiet");
 
             if (mode == "--service")
@@ -37,7 +38,7 @@ namespace OfficeConnect.Agent
                         return RunHelper(args, password);
                     case "--install":
                         if (!Installer.IsAdmin()) return Elevate(string.Join(" ", Quote(args)), quiet);
-                        return Installer.Install(password, Arg(args, "--current-password"), quiet, Arg(args, "--admin"));
+                        return Installer.Install(password, ArgOrFile(args, "--current-password"), quiet, Arg(args, "--admin"));
                     case "--uninstall":
                         if (!Installer.IsAdmin()) return Elevate(string.Join(" ", Quote(args)), quiet);
                         return Installer.Uninstall(password, quiet);
@@ -110,6 +111,22 @@ namespace OfficeConnect.Agent
             for (int i = 0; i < args.Length - 1; i++)
                 if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase)) return args[i + 1];
             return null;
+        }
+
+        /// <summary>The value of NAME, or the first line of the file named by NAME-file (for example --password-file C:\deploy\pw.txt).</summary>
+        static string ArgOrFile(string[] args, string name)
+        {
+            string file = Arg(args, name + "-file");
+            if (file == null) return Arg(args, name);
+            try
+            {
+                using (var r = new StreamReader(file, true)) return (r.ReadLine() ?? "").TrimEnd('\r', '\n');
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Can't read " + name + "-file: " + ex.Message);
+                return null;
+            }
         }
 
         static bool Has(string[] args, string name)

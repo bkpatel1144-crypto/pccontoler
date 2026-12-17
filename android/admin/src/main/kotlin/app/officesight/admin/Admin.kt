@@ -283,19 +283,34 @@ object Admin {
 
     fun clearInbox(id: String) = update(id) { it.copy(inbox = 0) }
 
+    @Volatile private var acceptNewUntil = 0L
+
+    /**
+     * Lets devices this app hasn't seen before connect from another network for a while. Outside that window only
+     * known devices get a handshake, so a stranger can't collect password-checkable replies from this phone.
+     */
+    fun acceptNewDevices(ms: Long) { acceptNewUntil = System.currentTimeMillis() + ms }
+
     /** Devices on another network connect here (port 47812) and are then handled like the rest. */
     private fun hubLoop() {
         val s = try { ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(Const.CALLBACK_PORT)) } } catch (e: Exception) { return }
         hub = s
+        val slots = java.util.concurrent.Semaphore(64)
         while (started) {
             val sock = try { s.accept() } catch (e: Exception) { if (!started) return; sleep(500); continue }
+            if (!slots.tryAcquire()) { try { sock.close() } catch (_: Exception) {}; continue }
             Thread {
                 try {
                     sock.soTimeout = 15_000
                     val a = Callback.readPreamble(sock.getInputStream())
                     val k = key
                     if (a == null || a.token != "-" || k == null) { sock.close(); return@Thread }
+                    // Only answer a device we know, or anyone while "Add by address" has opened the door.
+                    val known = synchronized(lock) { _devices.value.any { it.id == a.aid || it.pc.aid == a.aid } }
+                    if (!known && System.currentTimeMillis() > acceptNewUntil) { sock.close(); return@Thread }
                     val c = AgentClient.fromCallback(sock, k)
+                    // It must be the device it said it was in the first line.
+                    if (c.agentId != a.aid) { c.close(); return@Thread }
                     val id = a.aid
                     synchronized(lock) {
                         if (_devices.value.none { it.id == id }) {
@@ -306,6 +321,8 @@ object Admin {
                     ensureMonitor(id)
                 } catch (e: Exception) {
                     try { sock.close() } catch (_: Exception) {}
+                } finally {
+                    slots.release()
                 }
             }.start()
         }

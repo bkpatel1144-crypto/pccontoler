@@ -41,7 +41,12 @@ The salt is fixed for compatibility; do not rename it.
 1. Client → server: `"OCv1"` + 32 random bytes `cn`.
 2. Server → client: `"OCv1"` + 32 random bytes `sn`.
 3. Keys: `HMAC-SHA256(key, ascii(label) ‖ cn ‖ sn)` for the labels `c2s-enc`, `c2s-mac`, `s2c-enc`, `s2c-mac`.
-4. Client sends `auth` (`v` = version). If the server can't verify it, the server sends `denied` under its own keys and closes; the client fails to verify that frame and reports "wrong password".
+4. Client sends `auth` (`v` = version). If the server can't verify it, the server **closes the connection without
+   answering**; the client reports "wrong password" when the connection closes (or, from an older agent, when it gets a
+   `denied` frame it can't verify). Never answer an unproven peer with anything sealed under the office key: a frame
+   made with the key lets whoever connected test password guesses offline.
+   An agent shuts out an address for 15 minutes after 5 wrong passwords within 10 minutes, and accepts at most 16
+   connections from one address at a time.
 5. Server sends `hello`.
 
 ## Frame
@@ -75,7 +80,7 @@ ciphertext = AES-256-CBC-PKCS7(sendEnc, IV, Msg bytes)
 | op | Fields | Reply |
 |---|---|---|
 | ping | | pong |
-| frame | w (160–3840), q (10–95) | `frame`: w, h, idle (s), app, title, signedIn, user, inbox (count), alerts (count, 1.3); body = JPEG |
+| frame | w (160–3840; at most 640 unless this connection's `mode` is view or control, so a sharp picture always comes with the viewing notice), q (10–95) | `frame`: w, h, idle (s), app, title, signedIn, user, inbox (count), alerts (count, 1.3); body = JPEG |
 | status | | same as frame, no picture, w=h=0 |
 | inbox | | body = lines `HH:mm\ttext`; clears the queue. `[HELP] ` prefix = help request |
 | alerts (1.3) | | body = lines `yyyy-MM-dd HH:mm\tkind\ttext`; clears the queue. kind = `app`, `usb`, `tamper` |
@@ -138,6 +143,12 @@ or a `hubs` request), on TCP 47812:
    still has to prove the office password), the agent answers and sends `hello`. The admin checks `hello.aid` = the line's id.
 3. From then on it is an ordinary connection: the admin sends requests, the agent answers.
 
+In step 2 the admin sends `auth` first, which would let anyone who dials the admin collect a frame to test password
+guesses against. So the admin runs the handshake only for an `aid` it already knows, for the token of a `dial` it
+is waiting for, or while the admin has opened *Computers on other Wi-Fi…* (*Add by address* on Android) in the last
+30 minutes. Anything else is closed after the first line. (An `aid` is not secret, so this narrows the exposure; it
+doesn't remove it. See *Known limits*.)
+
 The agent retries 3 s after a connection that worked and 5, 10, 20, 40, then every 60 s while the admin can't be reached.
 The admin lists such a computer under the key `id:<aid>`.
 
@@ -151,7 +162,8 @@ two networks. Apps show only the part before `#`.
 ## Discovery
 
 Admin sends the ASCII text `OCDISCOVER1` to UDP 47811 (broadcast and each subnet's broadcast).
-Agent answers `OCAGENT1|machine|user|tcpPort|version|platform` (platform added in 1.3).
+Agent answers `OCAGENT1|machine|user|tcpPort|version|platform` (platform added in 1.3). `user` is left empty:
+anyone on the network can ask, so the signed-in person's name is only given after the password is proved (`hello`).
 
 ## Network scan (admin, finds computers without OfficeSight)
 
@@ -170,3 +182,25 @@ The Android employee app speaks this protocol unchanged (shared Kotlin core in `
 - `power`: `restart` and `shutdown` are refused with a clear error (not possible without a factory-reset device-owner setup). `logoff` locks the screen. `wol` is not offered.
 - Files: the employee folders are `Download/OfficeSight/From Admin` and `Download/OfficeSight/Send to Admin`; paths use `/`.
 - `alerts` kind `tamper` is also sent when control, lock protection or the app is turned off on the phone.
+
+## Known limits
+
+These come from the design and are not fixed by the hardening above. Tell customers about them plainly.
+
+- **One shared office password.** Every device uses a key derived from the same password with a fixed salt, and
+  the stored key (`agent.key` on Windows, the app's settings on Android) works directly as the credential. Anyone
+  who learns the password, or copies the key from one employee device with administrator or root rights, can reach
+  every device in the office. Passwords for new offices must have at least 12 characters.
+- **Offline guessing is still possible for someone who records traffic.** The handshake proves the password with
+  an HMAC-keyed exchange, so a recorded handshake (or a callback that reaches an admin while *accept new computers*
+  is open) can be checked against guesses offline, at the cost of PBKDF2 (200,000 rounds) per guess.
+- **No forward secrecy.** Session keys come only from the office key and the two nonces; whoever later learns the
+  password can decrypt traffic they recorded earlier.
+- **The lock screen is a full-screen window, not a Windows lock.** It stops casual use; it does not stop someone
+  who signs out, uses another account or the security screen (Ctrl+Alt+Del).
+- **Apps are blocked by process name.** A renamed program gets through. Use Windows' own app control (AppLocker or
+  Smart App Control) where it matters.
+
+Fixing the first three needs protocol v2: a password-authenticated key exchange (for example CPace or OPAQUE) or
+per-device keys enrolled once, plus an ephemeral Diffie-Hellman exchange per connection. That has to ship in the
+Windows, Mac and Android apps together.

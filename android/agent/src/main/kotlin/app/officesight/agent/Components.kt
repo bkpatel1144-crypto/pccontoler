@@ -71,11 +71,15 @@ class ShareActivity : Activity() {
             val outbox = File(AndroidPlatform(ctx).folders().outbox)
             var n = 0
             for (u in uris) {
+                // Only files another app hands over (content://). A file:// link, or one pointing into this app's own
+                // storage, would make OfficeSight read with its own permissions: its key and settings, for example.
+                if (!isSafeToCopy(ctx, u)) continue
                 var name = "file"
                 ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                     if (c.moveToFirst()) c.getString(0)?.let { name = it }
                 }
-                name = name.replace('/', '_').replace('\\', '_').ifBlank { "file" }
+                name = name.replace('/', '_').replace('\\', '_').trim().ifBlank { "file" }
+                if (name == "." || name == "..") name = "file"
                 val dest = FileAccess.unique(File(outbox, name))
                 ctx.contentResolver.openInputStream(u)?.use { input -> dest.outputStream().use { input.copyTo(it) } } ?: continue
                 n++
@@ -85,6 +89,12 @@ class ShareActivity : Activity() {
                 n++
             }
             return n
+        }
+
+        fun isSafeToCopy(ctx: Context, u: Uri): Boolean {
+            if (u.scheme != "content") return false
+            val authority = u.authority ?: return false
+            return !authority.startsWith(ctx.packageName)
         }
     }
 }

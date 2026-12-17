@@ -426,8 +426,10 @@ namespace OfficeConnect
         readonly TextField first;
         readonly TextField second;
         public string Password { get; private set; }
+        readonly bool confirming, mayBeExisting;
 
-        public PasswordDialog(string title, string explanation, bool confirm) : base(title, 440)
+        /// <param name="mayBeExisting">The office may already use a password from an older version (8 to 11 characters): allow it after a warning.</param>
+        public PasswordDialog(string title, string explanation, bool confirm, bool mayBeExisting = false) : base(title, 440)
         {
             StartPosition = FormStartPosition.CenterScreen;
             ShowInTaskbar = true;
@@ -436,7 +438,10 @@ namespace OfficeConnect
             AddText(explanation);
             first = AddField(confirm ? "New office password" : "Office password", new TextField(false, true));
             if (confirm) second = AddField("Type it again", new TextField(false, true));
-            AddText("At least 8 characters. Every PC in the office uses the same password.", true, Theme.Small);
+            confirming = confirm;
+            this.mayBeExisting = mayBeExisting;
+            AddText(confirm ? "At least " + Const.MinNewPasswordLength + " characters; a short sentence is easy to remember. Every PC in the office uses the same password."
+                            : "Every PC in the office uses the same password.", true, Theme.Small);
             AddAction(confirm ? "Save password" : "Continue", ButtonKind.Tinted, DialogResult.None, delegate { Accept(); });
             AddAction("Cancel", ButtonKind.Tonal, DialogResult.Cancel);
             first.Box.TextChanged += delegate { ClearError(); };
@@ -452,8 +457,15 @@ namespace OfficeConnect
         void Accept()
         {
             string p = first.Text;
-            if (p.Length < 8) { ShowError("Use at least 8 characters."); first.Box.Focus(); return; }
+            if (p.Length < 8) { ShowError("Use at least " + (confirming ? Const.MinNewPasswordLength : 8) + " characters."); first.Box.Focus(); return; }
             if (second != null && second.Text != p) { ShowError("The two passwords are different. Type them again."); second.Box.Focus(); return; }
+            if (confirming && p.Length < Const.MinNewPasswordLength)
+            {
+                // Anyone who can reach a computer can try guesses offline, so a new password must be long.
+                if (!mayBeExisting) { ShowError("Use at least " + Const.MinNewPasswordLength + " characters."); first.Box.Focus(); return; }
+                if (!Ask.Confirm(this, "Short password", "Passwords under " + Const.MinNewPasswordLength + " characters can be guessed. Use this one only if your office computers already use it; otherwise choose a longer one and set it on every computer.", "Use it anyway", true))
+                { first.Box.Focus(); return; }
+            }
             Password = p;
             DialogResult = DialogResult.OK;
         }

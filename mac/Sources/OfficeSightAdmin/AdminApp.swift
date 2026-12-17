@@ -181,6 +181,7 @@ struct FirstRunView: View {
     @State private var password = ""
     @State private var again = ""
     @State private var error = ""
+    @State private var shortWarnedFor = ""
     @State private var working = false
 
     var body: some View {
@@ -192,7 +193,7 @@ struct FirstRunView: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: 440)
             VStack(alignment: .leading, spacing: 10) {
-                SecureField("Office password (at least 8 characters)", text: $password)
+                SecureField("Office password (at least \(Const.minNewPasswordLength) characters)", text: $password)
                 SecureField("Type it again", text: $again)
                     .onSubmit(create)
                 if !error.isEmpty { Text(error).foregroundStyle(.red).font(.callout) }
@@ -217,8 +218,15 @@ struct FirstRunView: View {
     }
 
     private func create() {
-        guard password.count >= 8 else { error = "Use at least 8 characters."; return }
+        guard password.count >= 8 else { error = "Use at least \(Const.minNewPasswordLength) characters."; return }
         guard password == again else { error = "The two passwords are different."; return }
+        // Anyone who can reach a computer can try guesses offline, so a new password must be long. An office that
+        // already uses a shorter one (from an older version) may keep it after a warning: press Create again.
+        if password.count < Const.minNewPasswordLength && shortWarnedFor != password {
+            shortWarnedFor = password
+            error = "Passwords under \(Const.minNewPasswordLength) characters can be guessed. Choose a longer one, or press Create again only if your computers already use this password."
+            return
+        }
         working = true
         error = ""
         let pw = password

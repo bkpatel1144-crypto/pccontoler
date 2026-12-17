@@ -34,7 +34,10 @@ public final class SecureChannel {
             ch.deriveKeys(key: key, cn: cn, sn: sn, isClient: true)
             try ch.send(Msg("auth").set("v", Const.version))
             let first: Msg
-            do { first = try ch.receive() } catch is MacError { throw AuthError("Wrong office password for \(host)") }
+            // Updated agents close the connection on a wrong password; older ones answer with a frame we can't verify.
+            do { first = try ch.receive() }
+            catch is MacError { throw AuthError("Wrong office password for \(host)") }
+            catch { throw AuthError("Wrong office password for \(host) (or it refused the connection)") }
             guard first.op == "hello" else { throw AuthError("Connection refused by \(host)") }
             ch.maxFrame = Const.maxFrame
             s.setTimeouts(receive: 0, send: 60)
@@ -57,8 +60,8 @@ public final class SecureChannel {
         ch.deriveKeys(key: key, cn: cn, sn: sn, isClient: false)
         let auth: Msg
         do { auth = try ch.receive() } catch is MacError {
-            // Answer under our own keys: the admin fails to verify it and reports a wrong password.
-            try? ch.send(Msg("denied"))
+            // Just close. Never answer an unproven peer with anything sealed under the office key: such a frame
+            // would let whoever connected test password guesses offline.
             throw AuthError("Wrong password")
         }
         guard auth.op == "auth" else { throw AuthError("Bad handshake") }

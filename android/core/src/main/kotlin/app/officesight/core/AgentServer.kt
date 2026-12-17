@@ -72,6 +72,7 @@ class AgentServer(private val p: AgentPlatform, dataDir: File, private val key: 
     private val files = FileAccess({ p.roots() }, p.filesDeniedHint())
     private val lock = Any()
     private val modes = HashMap<Int, String>()
+    private val guard = ConnectionGuard()
     private var shownMode = "none"
     private var locked = File(dataDir, "locked").exists()   // a restart must not unlock the screen
     private var policy = Policy.load(store.policyFile)
@@ -139,9 +140,11 @@ class AgentServer(private val p: AgentPlatform, dataDir: File, private val key: 
         val slots = Semaphore(64)
         while (!stopped) {
             val s = try { l.accept() } catch (e: Exception) { if (stopped) return; sleep(200); continue }
-            if (!slots.tryAcquire()) { try { s.close() } catch (_: Exception) {}; continue }
+            val from = s.remoteText()
+            if (!guard.tryEnter(from)) { try { s.close() } catch (_: Exception) {}; continue }
+            if (!slots.tryAcquire()) { guard.leave(from); try { s.close() } catch (_: Exception) {}; continue }
             val id = synchronized(lock) { ++nextConn }
-            thread("admin $id") { try { serve(s, id, null) } finally { slots.release() } }
+            thread("admin $id") { try { serve(s, id, null) } finally { slots.release(); guard.leave(from) } }
         }
     }
 
@@ -152,10 +155,14 @@ class AgentServer(private val p: AgentPlatform, dataDir: File, private val key: 
         if (hub != null) synchronized(lock) { connHubs[connId] = hub }
         try {
             val ch = try { SecureChannel.accept(s, key) } catch (e: Exception) {
-                if (e is AuthException) store.audit(if (hub != null) "The admin app at $hub uses a different office password" else "Refused a connection with a wrong office password from $ip")
+                if (e is AuthException) {
+                    store.audit(if (hub != null) "The admin app at $hub uses a different office password" else "Refused a connection with a wrong office password from $ip")
+                    if (hub == null && guard.failed(ip)) store.audit("Too many wrong passwords from $ip: connections from there are refused for 15 minutes")
+                }
                 try { s.close() } catch (_: Exception) {}
                 return false
             }
+            if (hub == null) guard.succeeded(ip)
             changeAdmins(+1)
             try {
                 ch.send(hello(if (hub != null) "callback" else "direct"))
@@ -281,7 +288,10 @@ class AgentServer(private val p: AgentPlatform, dataDir: File, private val key: 
                 val net = p.network()
                 val r = Msg("frame")
                 if (m.op == "frame") {
-                    val c = p.capture(m.int("w", 1280).coerceIn(160, 3840), m.int("q", 60).coerceIn(10, 95))
+                    // A readable picture only while the employee sees the viewing notice; otherwise the small preview they were told about.
+                    val noticeShown = synchronized(lock) { modes[connId] == "view" || modes[connId] == "control" }
+                    val maxW = if (noticeShown) 3840 else Const.PREVIEW_MAX_WIDTH
+                    val c = p.capture(m.int("w", 1280).coerceIn(160, maxW), m.int("q", 60).coerceIn(10, 95))
                     r.set("w", c.w).set("h", c.h)
                     c.jpeg?.let { r.body = it }
                     if (c.note.isNotEmpty()) r.set("note", c.note)
@@ -480,7 +490,8 @@ class AgentServer(private val p: AgentPlatform, dataDir: File, private val key: 
             try { u.receive(pk) } catch (e: Exception) { if (stopped) return; sleep(100); continue }
             val text = String(pk.data, 0, pk.length, Charsets.US_ASCII)
             if (text != Const.DISCOVERY_QUERY) continue
-            val reply = DiscoveryReply.make(p.machineName(), p.userName(), opt.port, p.platform).toByteArray(Charsets.UTF_8)
+            // No user name: anyone on the network can ask. The admin learns it after proving the password.
+            val reply = DiscoveryReply.make(p.machineName(), "", opt.port, p.platform).toByteArray(Charsets.UTF_8)
             try { u.send(DatagramPacket(reply, reply.size, pk.address, pk.port)) } catch (_: Exception) {}
         }
     }

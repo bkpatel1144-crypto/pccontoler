@@ -324,7 +324,8 @@ extension Computer {
         let folder = Computer.receivedFolder(name)
         var got: [String] = []
         for e in files {
-            let target = Computer.uniqueURL(folder.appendingPathComponent(e.name))
+            guard let child = Computer.safeChild(folder, e.name) else { continue }   // never trust the name as a path
+            let target = Computer.uniqueURL(child)
             do {
                 try c.download(RemotePath.join(outbox, e.name), to: target, asUser: true)
                 _ = try? c.request(Msg("outdone").set("name", e.name), timeout: 15)
@@ -340,9 +341,30 @@ extension Computer {
     }
 
     static func receivedFolder(_ computerName: String) -> URL {
-        let safe = computerName.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-        let u = AdminFiles.received.appendingPathComponent(safe.isEmpty ? "Computer" : safe, isDirectory: true)
+        var safe = safeFileName(computerName)
+        if safe.hasPrefix(".") { safe = "_" + safe }
+        let u = AdminFiles.received.appendingPathComponent(safe, isDirectory: true)
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        return u
+    }
+
+    /// A plain file name from a name another computer sent: the last part only, no folders, no control characters.
+    static func safeFileName(_ remoteName: String) -> String {
+        var s = remoteName
+        if let cut = s.lastIndex(where: { $0 == "/" || $0 == "\\" }) { s = String(s[s.index(after: cut)...]) }
+        let chars: [Character] = s.unicodeScalars.map { ($0.value < 32 || $0.value == 0x3A) ? Character("_") : Character($0) }
+        s = String(chars)
+        s = s.trimmingCharacters(in: .whitespaces)
+        if s.isEmpty || s == "." || s == ".." { s = "file" }
+        while s.utf8.count > 200 { s.removeLast() }
+        return s
+    }
+
+    /// The URL for a received file inside `folder`, or nil if the name would land anywhere else.
+    static func safeChild(_ folder: URL, _ remoteName: String) -> URL? {
+        let root = folder.standardizedFileURL.path
+        let u = folder.appendingPathComponent(safeFileName(remoteName), isDirectory: false).standardizedFileURL
+        guard u.deletingLastPathComponent().path == root else { return nil }
         return u
     }
 

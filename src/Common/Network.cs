@@ -13,6 +13,142 @@ using System.Threading.Tasks;
 
 namespace OfficeConnect
 {
+    /// <summary>
+    /// File names that come from another computer are never trusted as paths: a computer (or anyone holding the office
+    /// password) could send "..\..\Startup\x.exe" or "C:\Windows\x.dll" as a "file name".
+    /// </summary>
+    public static class LocalFiles
+    {
+        static readonly HashSet<string> Reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+            "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+        };
+
+        /// <summary>A plain, harmless file name: the last part of the text, without folders, drive letters or odd characters.</summary>
+        public static string SafeFileName(string remoteName)
+        {
+            string s = remoteName ?? "";
+            int cut = Math.Max(s.LastIndexOf('/'), s.LastIndexOf('\\'));
+            if (cut >= 0) s = s.Substring(cut + 1);
+            var sb = new StringBuilder(s.Length);
+            var invalid = Path.GetInvalidFileNameChars();
+            foreach (char c in s) sb.Append(c < 32 || Array.IndexOf(invalid, c) >= 0 ? '_' : c);
+            s = sb.ToString().Trim().TrimEnd('.', ' ');
+            if (s.Length == 0 || s == "." || s == "..") s = "file";
+            string stem = s.Split('.')[0];
+            if (Reserved.Contains(stem)) s = "_" + s;
+            if (s.Length > 200)
+            {
+                string ext = Path.GetExtension(s);
+                if (ext.Length > 20) ext = "";
+                s = s.Substring(0, 200 - ext.Length) + ext;
+            }
+            return s;
+        }
+
+        /// <summary>The path for a received file inside <paramref name="dir"/>. Throws if it would land anywhere else.</summary>
+        public static string SafeChildPath(string dir, string remoteName)
+        {
+            string root = Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            string full = Path.GetFullPath(Path.Combine(root, SafeFileName(remoteName)));
+            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase) || full.Length == root.Length)
+                throw new IOException("Refused a file name that points outside the folder: " + remoteName);
+            return full;
+        }
+    }
+
+    /// <summary>
+    /// Limits how many connections one address may hold, and shuts out an address for a while after repeated wrong
+    /// passwords, so one machine can neither fill every connection slot nor keep guessing.
+    /// </summary>
+    public sealed class ConnectionGuard
+    {
+        sealed class Entry { public int Open; public int Failures; public DateTime FirstFailure; public DateTime BlockedUntil; }
+
+        readonly Dictionary<string, Entry> map = new Dictionary<string, Entry>(StringComparer.Ordinal);
+        readonly int maxPerAddress, maxFailures;
+        readonly TimeSpan window, block;
+
+        public ConnectionGuard(int maxPerAddress = 16, int maxFailures = 5, int windowMinutes = 10, int blockMinutes = 15)
+        {
+            this.maxPerAddress = maxPerAddress;
+            this.maxFailures = maxFailures;
+            window = TimeSpan.FromMinutes(windowMinutes);
+            block = TimeSpan.FromMinutes(blockMinutes);
+        }
+
+        Entry Get(string ip)
+        {
+            Entry e;
+            if (!map.TryGetValue(ip, out e))
+            {
+                if (map.Count > 4096)
+                {
+                    var now = DateTime.UtcNow;
+                    foreach (var k in map.Where(kv => kv.Value.Open == 0 && kv.Value.BlockedUntil < now && now - kv.Value.FirstFailure > window).Select(kv => kv.Key).ToList())
+                        map.Remove(k);
+                }
+                map[ip] = e = new Entry();
+            }
+            return e;
+        }
+
+        /// <summary>False when this address is shut out or already holds its share of connections.</summary>
+        public bool TryEnter(string ip)
+        {
+            lock (map)
+            {
+                var e = Get(ip ?? "?");
+                if (DateTime.UtcNow < e.BlockedUntil || e.Open >= maxPerAddress) return false;
+                e.Open++;
+                return true;
+            }
+        }
+
+        public void Leave(string ip)
+        {
+            lock (map)
+            {
+                Entry e;
+                if (map.TryGetValue(ip ?? "?", out e) && e.Open > 0) e.Open--;
+            }
+        }
+
+        /// <summary>A wrong password from this address. Returns true when the address is now shut out.</summary>
+        public bool Failed(string ip)
+        {
+            lock (map)
+            {
+                var e = Get(ip ?? "?");
+                var now = DateTime.UtcNow;
+                if (now - e.FirstFailure > window) { e.Failures = 0; e.FirstFailure = now; }
+                if (++e.Failures < maxFailures) return false;
+                e.Failures = 0;
+                e.BlockedUntil = now + block;
+                return true;
+            }
+        }
+
+        public void Succeeded(string ip)
+        {
+            lock (map)
+            {
+                Entry e;
+                if (map.TryGetValue(ip ?? "?", out e)) e.Failures = 0;
+            }
+        }
+
+        public bool IsBlocked(string ip)
+        {
+            lock (map)
+            {
+                Entry e;
+                return map.TryGetValue(ip ?? "?", out e) && DateTime.UtcNow < e.BlockedUntil;
+            }
+        }
+    }
+
     /// <summary>Paths on the employee computer, which may be Windows (C:\Users\…) or Mac (/Users/…).</summary>
     public static class RemotePath
     {

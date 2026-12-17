@@ -65,6 +65,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -252,7 +253,7 @@ fun PasswordScreen(first: Boolean, onDone: () -> Unit) {
     var pw2 by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var tried by remember { mutableStateOf(false) }
-    val short = tried && pw.length < 4
+    val short = tried && pw.length < 8
     val differs = tried && !short && pw != pw2
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(PaddingValues(24.dp, 56.dp, 24.dp, 32.dp)),
@@ -264,7 +265,7 @@ fun PasswordScreen(first: Boolean, onDone: () -> Unit) {
         Text("Enter the office password: the same one as in the OfficeSight admin app on your computer and on every employee device.",
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(pw, { pw = it }, label = { Text("Office password") }, singleLine = true, isError = short,
-            supportingText = { if (short) Text("Use at least 4 characters.") },
+            supportingText = { if (short) Text("Office passwords have at least 8 characters.") },
             visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             modifier = Modifier.fillMaxWidth())
         OutlinedTextField(pw2, { pw2 = it }, label = { Text("Type it again") }, singleLine = true, isError = differs,
@@ -273,7 +274,7 @@ fun PasswordScreen(first: Boolean, onDone: () -> Unit) {
             modifier = Modifier.fillMaxWidth())
         Button(onClick = {
             tried = true
-            if (pw.length < 4 || pw != pw2 || busy) return@Button
+            if (pw.length < 8 || pw != pw2 || busy) return@Button
             busy = true
             scope.launch { withContext(Dispatchers.Default) { Admin.setPassword(pw) }; busy = false; onDone() }
         }, modifier = Modifier.fillMaxWidth().height(52.dp), enabled = !busy) {
@@ -377,12 +378,16 @@ fun DeviceRow(d: DeviceState, onClick: () -> Unit) {
 fun AddDialog(close: () -> Unit) {
     var text by remember { mutableStateOf("") }
     var bad by remember { mutableStateOf(false) }
+    // Devices on another Wi-Fi that dial this phone are accepted for the next 30 minutes.
+    LaunchedEffect(Unit) { Admin.acceptNewDevices(30 * 60 * 1000L) }
     AlertDialog(
         onDismissRequest = close,
         title = { Text("Add by address") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("The address shown in OfficeSight on that computer or phone.")
+                Text("A device on another Wi-Fi can also connect to this phone for the next 30 minutes: type this phone's address in OfficeSight on that device.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(text, { text = it; bad = false }, label = { Text("Address, like 192.168.1.20") }, singleLine = true, isError = bad,
                     supportingText = { if (bad) Text("That isn't an address. Use numbers and dots, like 192.168.1.20.") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))

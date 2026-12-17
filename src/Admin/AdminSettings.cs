@@ -54,7 +54,12 @@ namespace OfficeConnect.Admin
                 if (File.Exists(s.KeyPath))
                     s.Key = ProtectedData.Unprotect(File.ReadAllBytes(s.KeyPath), null, DataProtectionScope.CurrentUser);
             }
-            catch { s.Key = null; }
+            catch (Exception ex)
+            {
+                // Usually a key saved by another Windows user or on another PC: the app asks for the password again.
+                s.Key = null;
+                s.Log.Write("The saved office password couldn't be opened (" + ex.GetType().Name + "); asking for it again");
+            }
             try
             {
                 if (File.Exists(s.HostsPath))

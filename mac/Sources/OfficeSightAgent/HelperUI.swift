@@ -257,7 +257,7 @@ final class HelperUI: NSObject {
         This Mac belongs to your organisation and is looked after with OfficeSight.
 
         Your administrator can:
-        • see your screen (a black notice shows while they watch it full size)
+        • see a small preview of your screen at any time, and watch it full size (a black notice shows while they do)
         • use the mouse and keyboard to help (a red notice shows)
         • send you files and messages, and collect files you put in "Send to Admin" on your Desktop
         • see which apps and websites are used and when the Mac is in use

@@ -1,0 +1,69 @@
+name: Windows apps
+
+# Builds and tests the Windows apps (employee agent and admin app) with the C# compiler that ships with Windows.
+# - The test vectors the Mac and Android apps are checked against must still come out byte-for-byte the same,
+#   so a change here can't quietly break the wire protocol.
+# - The end-to-end test starts a real agent on this runner and drives it like the admin app does: screen pictures,
+#   files, mouse and keyboard, lock screen, rules, wrong passwords, computers on another Wi-Fi. The runner has its
+#   own desktop, so it is safe to move its mouse; don't run the end-to-end test on a PC someone is using.
+# - These builds are unsigned and are for testing only. Release builds come from build.ps1 -release.
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'build.ps1', 'mac/Tests/OfficeSightCoreTests/Vectors.swift', '.github/workflows/windows.yml']
+  pull_request:
+    paths: ['src/**', 'build.ps1', 'mac/Tests/OfficeSightCoreTests/Vectors.swift', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the agent, admin and test programs
+        run: ./build.ps1 -test
+
+      - name: Test vectors still match the Mac and Android copies
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'Vectors.swift'
+          & ./test-build/OfficeSightTest.exe --vectors $out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --no-index --ignore-cr-at-eol --exit-code mac/Tests/OfficeSightCoreTests/Vectors.swift $out
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::The Windows code now makes different protocol bytes than the Mac and Android apps expect."; exit 1 }
+
+      - name: End-to-end test against a running agent
+        run: |
+          $pw = 'Ci-Only-Pass-1234'
+          $data = Join-Path $env:RUNNER_TEMP 'agent-data'
+          $out = Join-Path $env:RUNNER_TEMP 'test-out'
+          $pwFile = Join-Path $env:RUNNER_TEMP 'pw.txt'
+          Set-Content -Path $pwFile -Value $pw -Encoding ascii
+          $agent = Start-Process ./dist/OfficeSightAgent.exe -PassThru -ArgumentList @(
+            '--helper', '--test', '--password-file', $pwFile, '--port', '47910', '--udp', '47911',
+            '--bind', '127.0.0.1', '--hub', '127.0.0.1:47912', '--data', $data)
+          Start-Sleep -Seconds 5
+          & ./test-build/OfficeSightTest.exe 127.0.0.1 47910 47911 $pw $out
+          $rc = $LASTEXITCODE
+          Stop-Process -Id $agent.Id -Force -ErrorAction SilentlyContinue
+          if (Test-Path (Join-Path $data 'audit.log')) { Copy-Item (Join-Path $data 'audit.log') $out }
+          exit $rc
+
+      - name: Keep the test pictures and the agent's audit log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-test-output
+          path: ${{ runner.temp }}/test-out
+          if-no-files-found: ignore

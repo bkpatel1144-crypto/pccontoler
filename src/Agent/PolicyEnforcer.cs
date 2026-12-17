@@ -131,7 +131,8 @@ namespace OfficeConnect.Agent
         void ApplyHosts(List<string> sites)
         {
             string path = HostsPath;
-            string text = File.Exists(path) ? File.ReadAllText(path) : "";
+            var utf8 = new UTF8Encoding(false);
+            string text = File.Exists(path) ? File.ReadAllText(path, utf8) : "";
             var kept = new List<string>();
             bool inside = false;
             foreach (var line in text.Replace("\r\n", "\n").Split('\n'))
@@ -153,7 +154,8 @@ namespace OfficeConnect.Agent
             sb.Append("\r\n");
             string updated = sb.ToString();
             if (updated == text) return;
-            File.WriteAllText(path, updated, Encoding.ASCII);
+            // UTF-8 without a BOM: keeps any non-English comments in the file intact (ASCII turned them into "?").
+            File.WriteAllText(path, updated, utf8);
             try
             {
                 using (var proc = Process.Start(new ProcessStartInfo("ipconfig", "/flushdns") { CreateNoWindow = true, UseShellExecute = false }))

@@ -342,3 +342,53 @@ class DiscoveryClient(private val agentPort: Int = Const.UDP_PORT, private val o
 
     fun stop() { stopped = true; try { udp.close() } catch (_: Exception) {} }
 }
+
+/**
+ * Limits how many connections one address may hold, and shuts out an address for a while after repeated wrong
+ * passwords, so one machine can neither fill every connection slot nor keep guessing. Same rules as the Windows agent.
+ */
+class ConnectionGuard(
+    private val maxPerAddress: Int = 16,
+    private val maxFailures: Int = 5,
+    private val windowMs: Long = 10 * 60_000L,
+    private val blockMs: Long = 15 * 60_000L,
+) {
+    private class Entry { var open = 0; var failures = 0; var firstFailure = 0L; var blockedUntil = 0L }
+
+    private val map = HashMap<String, Entry>()
+
+    private fun entry(ip: String): Entry {
+        map[ip]?.let { return it }
+        if (map.size > 4096) {
+            val now = System.currentTimeMillis()
+            map.entries.removeAll { it.value.open == 0 && it.value.blockedUntil < now && now - it.value.firstFailure > windowMs }
+        }
+        return Entry().also { map[ip] = it }
+    }
+
+    /** False when this address is shut out or already holds its share of connections. */
+    @Synchronized fun tryEnter(ip: String): Boolean {
+        val e = entry(ip)
+        if (System.currentTimeMillis() < e.blockedUntil || e.open >= maxPerAddress) return false
+        e.open++
+        return true
+    }
+
+    @Synchronized fun leave(ip: String) {
+        val e = map[ip] ?: return
+        if (e.open > 0) e.open--
+    }
+
+    /** A wrong password from this address. Returns true when the address is now shut out. */
+    @Synchronized fun failed(ip: String): Boolean {
+        val e = entry(ip)
+        val now = System.currentTimeMillis()
+        if (now - e.firstFailure > windowMs) { e.failures = 0; e.firstFailure = now }
+        if (++e.failures < maxFailures) return false
+        e.failures = 0
+        e.blockedUntil = now + blockMs
+        return true
+    }
+
+    @Synchronized fun succeeded(ip: String) { map[ip]?.failures = 0 }
+}

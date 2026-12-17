@@ -22,6 +22,10 @@ namespace OfficeConnect.Admin
         AgentClient client;
         string current = "";
         string desktop, fromAdmin, outbox;
+        // Off: the employee's own permissions (their files, nothing of Windows itself). On: the whole computer as
+        // SYSTEM, after the admin confirms. Only Windows agents make the difference; Macs and phones always use the employee's.
+        bool wholeComputer;
+        GButton accessButton;
 
         string RootName { get { return tile.IsMacPc ? "This Mac" : tile.IsAndroidPc ? "This phone" : "This PC"; } }
 
@@ -49,6 +53,9 @@ namespace OfficeConnect.Admin
             gTransfer = new GlassGroup();
             gTransfer.AddButton("Download", Ico.Download, delegate { DownloadSelected(); }, "Copy the selected files to this PC");
             gTransfer.AddButton("Upload here", Ico.Upload, delegate { UploadHere(); }, "Copy files from this PC into the open folder");
+            if (!tile.IsMacPc && !tile.IsAndroidPc)
+                accessButton = gTransfer.AddButton("Employee's access", Ico.Shield, delegate { ToggleAccess(); },
+                    "Files are opened with the signed-in employee's permissions. Click for the whole computer.");
 
             pathBox = new TextField { Hint = "Folder path" };
             pathBox.Box.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Navigate(pathBox.Text.Trim() == RootName ? "" : pathBox.Text.Trim()); } };
@@ -152,7 +159,7 @@ namespace OfficeConnect.Admin
             SetBusy(true, "Opening…");
             try
             {
-                var entries = await Task.Run(() => client.List(path, false));
+                var entries = await Task.Run(() => client.List(path, !wholeComputer));
                 current = path;
                 pathBox.Text = path == "" ? RootName : path;
                 list.BeginUpdate();
@@ -193,6 +200,22 @@ namespace OfficeConnect.Admin
             Navigate(RemotePath.Parent(current));
         }
 
+        void ToggleAccess()
+        {
+            if (!wholeComputer && !Ask.Confirm(this, "Open the whole computer?",
+                "Files will be read and written as Windows itself (SYSTEM): every user's files and the system folders, and uploads can replace programs. " +
+                "Use this only for IT work. Everything you do is written to the audit log on both computers.", "Open whole computer", true)) return;
+            wholeComputer = !wholeComputer;
+            accessButton.Text = wholeComputer ? "Whole computer" : "Employee's access";
+            accessButton.Tooltip = wholeComputer ? "Files are opened as SYSTEM. Click to go back to the employee's permissions."
+                                                 : "Files are opened with the signed-in employee's permissions. Click for the whole computer.";
+            accessButton.AutoWidth();
+            gTransfer.Relayout();
+            PerformLayout();
+            main.Settings.Log.Write((wholeComputer ? "Opened the whole computer in the file window for " : "Back to the employee's access in the file window for ") + tile.DisplayName);
+            Navigate(current);
+        }
+
         async void DownloadSelected()
         {
             var files = list.SelectedItems.Cast<ListViewItem>().Select(i => (RemoteEntry)i.Tag).Where(x => !x.IsDir).ToList();
@@ -205,8 +228,8 @@ namespace OfficeConnect.Admin
             }
             bool ok = await RunTransfers(files.Select(f => f.Name).ToList(), "Downloading", "Downloaded", (name, report) =>
             {
-                string local = Transfers.UniqueLocalPath(Path.Combine(target, name));
-                client.Download(Combine(name), local, false, report);
+                string local = Transfers.UniqueLocalPath(LocalFiles.SafeChildPath(target, name));   // never trust the name as a path
+                client.Download(Combine(name), local, !wholeComputer, report);
                 main.Settings.Log.Write("Downloaded " + Combine(name) + " from " + tile.DisplayName + " → " + local);
             });
             if (ok) MainForm.OpenFolder(target);
@@ -223,7 +246,7 @@ namespace OfficeConnect.Admin
             }
             await RunTransfers(files.ToList(), "Uploading", "Uploaded", (local, report) =>
             {
-                string saved = client.Upload(local, Combine(Path.GetFileName(local)), false, report);
+                string saved = client.Upload(local, Combine(Path.GetFileName(local)), !wholeComputer, report);
                 main.Settings.Log.Write("Uploaded " + local + " to " + tile.DisplayName + " → " + saved);
             });
             Navigate(current);
@@ -270,11 +293,7 @@ namespace OfficeConnect.Admin
 
     static class Transfers
     {
-        public static string SafeName(string s)
-        {
-            foreach (char c in Path.GetInvalidFileNameChars()) s = s.Replace(c, '_');
-            return s;
-        }
+        public static string SafeName(string s) { return LocalFiles.SafeFileName(s); }
 
         public static string UniqueLocalPath(string path)
         {

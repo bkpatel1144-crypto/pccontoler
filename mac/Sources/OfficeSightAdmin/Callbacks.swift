@@ -13,6 +13,15 @@ final class CallbackServer {
     private var listening = false
     private var problem = ""
     private var wrongPasswordLogged = Set<String>()
+    private var acceptNewUntil = Date.distantPast
+
+    /// Lets computers this app hasn't seen before connect for a while. Outside that window only known computers get a
+    /// handshake, so a stranger can't collect password-checkable replies from this Mac.
+    func acceptNewComputers(for seconds: TimeInterval) {
+        lock.lock(); acceptNewUntil = Date().addingTimeInterval(seconds); lock.unlock()
+    }
+
+    var acceptingNew: Bool { lock.lock(); defer { lock.unlock() }; return Date() < acceptNewUntil }
 
     init(model: AppModel) { self.model = model }
 
@@ -50,11 +59,15 @@ final class CallbackServer {
 
     private func serve(_ s: StreamSocket) {
         s.setTimeouts(receive: 10, send: 10)
-        guard let arrival = Callback.readPreamble(s), arrival.token == "-",
-              let key = DispatchQueue.main.sync(execute: { self.model?.hasKey == true ? self.model?.key : nil }) else {
-            s.close()
-            return
+        guard let arrival = Callback.readPreamble(s), arrival.token == "-" else { s.close(); return }
+        let openToNew = acceptingNew
+        // Only answer a computer we know, or anyone while "accept new computers" is open.
+        let found: Data? = DispatchQueue.main.sync {
+            guard let m = self.model, m.hasKey else { return nil }
+            guard openToNew || m.computers.contains(where: { $0.known.aid == arrival.aid }) else { return nil }
+            return m.key
         }
+        guard let key = found else { s.close(); return }
         let ip = s.remoteAddress
         let client: AgentClient
         do { client = try AgentClient.fromCallback(s, key: key) } catch {

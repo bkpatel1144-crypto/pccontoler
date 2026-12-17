@@ -88,7 +88,8 @@ final class FilesSession: ObservableObject {
         panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         for f in files {
-            let target = Computer.uniqueURL(folder.appendingPathComponent(f.name))
+            guard let child = Computer.safeChild(folder, f.name) else { continue }   // never trust the name as a path
+            let target = Computer.uniqueURL(child)
             let remote = full(f)
             run(name: f.name, upload: false) { c, progress in
                 try c.download(remote, to: target, asUser: true, progress: progress)

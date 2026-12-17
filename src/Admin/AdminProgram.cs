@@ -55,7 +55,7 @@ namespace OfficeConnect.Admin
                 {
                     using (var d = new PasswordDialog("Welcome to " + Const.Product,
                         "Create the office password. You'll type the same password when installing the agent on each employee PC. Keep it secret; anyone with it can view the PCs.",
-                        true))
+                        true, true))
                     {
                         if (d.ShowDialog() != DialogResult.OK) return 1;
                         settings.SetPassword(d.Password);
